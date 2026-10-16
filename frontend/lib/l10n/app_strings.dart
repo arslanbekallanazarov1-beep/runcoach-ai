@@ -10,6 +10,17 @@ class AppStrings {
   final bool isRussian;
 
   String get appName => 'RunCoach';
+  String get dashboard => isRussian ? 'Главная' : 'Dashboard';
+  String get overview => isRussian ? 'Обзор' : 'Overview';
+  String get thisWeek => isRussian ? 'Эта неделя' : 'This week';
+  String get totalRuns => isRussian ? 'Всего пробежек' : 'Total runs';
+  String get workouts => isRussian ? 'тренировок' : 'workouts';
+  String get avgPace => isRussian ? 'Средний темп' : 'Avg pace';
+  String get totalDistance => isRussian ? 'Общая дистанция' : 'Total distance';
+  String get quickStart => isRussian ? 'Быстрый старт' : 'Quick start';
+  String get dashboardWelcome => isRussian
+      ? 'Используйте навигацию ниже для доступа к вашему плану тренировок, истории пробежек, трекеру обуви и другим функциям.'
+      : 'Use the navigation below to access your training plan, workout history, gear tracker, and more.';
   String get language => isRussian ? 'Язык' : 'Language';
   String get switchToLight =>
       isRussian ? 'Включить светлую тему' : 'Switch to light mode';
@@ -313,9 +324,7 @@ class AppStrings {
   String get serverRunDeleteFailed => isRussian
       ? 'Сервер не смог удалить пробежку (HTTP {status}).'
       : 'The server could not delete this run (HTTP {status}).';
-  String get totalDistance => isRussian ? 'Общая дистанция' : 'Total distance';
   String get totalTime => isRussian ? 'Общее время' : 'Total time';
-  String get avgPace => isRussian ? 'Средний темп' : 'Average pace';
   String get authLogoutFailed =>
       isRussian ? 'Не удалось завершить сессию.' : 'Could not end the session.';
   String get weatherNav => isRussian ? 'Погода' : 'Weather';

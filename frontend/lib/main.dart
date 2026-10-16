@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/auth_user.dart';
 import 'screens/auth_screen.dart';
+import 'screens/dashboard_screen.dart';
 import 'screens/gear_tracker_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/training_plan_screen.dart';
@@ -304,6 +305,9 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
+          DashboardScreen(
+            languageCode: widget.languageCode,
+          ),
           TrainingPlanScreen(
             languageCode: widget.languageCode,
             tokenProvider: () async => widget.authService.accessToken,
@@ -316,7 +320,7 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
           GearTrackerScreen(gearTracker: widget.gearTracker),
           WeatherScreen(
             languageCode: widget.languageCode,
-            isActive: _selectedIndex == 3,
+            isActive: _selectedIndex == 4,
             tokenProvider: () async => widget.authService.accessToken,
           ),
           ProfileScreen(
@@ -330,7 +334,7 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
           ),
         ],
       ),
-      floatingActionButton: _selectedIndex == 1
+      floatingActionButton: _selectedIndex == 2
           ? FloatingActionButton(
               key: const ValueKey('add-workout-fab'),
               tooltip: strings.addWorkout,
@@ -344,6 +348,11 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
           setState(() => _selectedIndex = index);
         },
         destinations: [
+          NavigationDestination(
+            key: const ValueKey('tab-dashboard'),
+            icon: const Icon(Icons.home_rounded),
+            label: strings.dashboard,
+          ),
           NavigationDestination(
             key: const ValueKey('tab-plan'),
             icon: const Icon(Icons.calendar_month_rounded),

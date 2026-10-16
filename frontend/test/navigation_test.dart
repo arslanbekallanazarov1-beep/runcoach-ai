@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:runcoach_ai/main.dart';
 import 'package:runcoach_ai/models/auth_user.dart';
+import 'package:runcoach_ai/screens/dashboard_screen.dart';
 import 'package:runcoach_ai/screens/gear_tracker_screen.dart';
 import 'package:runcoach_ai/screens/profile_screen.dart';
 import 'package:runcoach_ai/screens/training_plan_screen.dart';
@@ -45,6 +46,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
 
     final expectedScreens = <String, Type>{
+      'tab-dashboard': DashboardScreen,
       'tab-plan': TrainingPlanScreen,
       'tab-history': WorkoutHistoryScreen,
       'tab-shoes': GearTrackerScreen,
