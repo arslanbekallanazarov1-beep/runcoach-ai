@@ -17,8 +17,6 @@ class AnalyzeRunScreen extends StatefulWidget {
   const AnalyzeRunScreen({
     super.key,
     this.service,
-    this.onThemeModeChanged,
-    this.onLocaleChanged,
     this.gearTracker,
     this.speechService,
     this.tokenProvider,
@@ -26,8 +24,6 @@ class AnalyzeRunScreen extends StatefulWidget {
   });
 
   final RunAnalysisService? service;
-  final ValueChanged<bool>? onThemeModeChanged;
-  final ValueChanged<Locale>? onLocaleChanged;
   final GearTrackerService? gearTracker;
   final CoachSpeechService? speechService;
   final Future<String?> Function()? tokenProvider;
@@ -297,10 +293,7 @@ class _AnalyzeRunScreenState extends State<AnalyzeRunScreen> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _Header(
-                    onThemeModeChanged: widget.onThemeModeChanged,
-                    onLocaleChanged: widget.onLocaleChanged,
-                  ),
+                  const _Header(),
                   const SizedBox(height: 24),
                   _buildRunForm(),
                   if (_analysisError != null) ...[
@@ -753,17 +746,12 @@ class _HistoryMessage extends StatelessWidget {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({this.onThemeModeChanged, this.onLocaleChanged});
-
-  final ValueChanged<bool>? onThemeModeChanged;
-  final ValueChanged<Locale>? onLocaleChanged;
+  const _Header();
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final isDarkMode = colorScheme.brightness == Brightness.dark;
     final strings = AppStrings.of(context);
-    final locale = Localizations.localeOf(context);
 
     return Row(
       children: [
@@ -795,43 +783,6 @@ class _Header extends StatelessWidget {
                 style: Theme.of(context).textTheme.bodySmall,
               ),
             ],
-          ),
-        ),
-        PopupMenuButton<Locale>(
-          key: const ValueKey('language-toggle'),
-          tooltip: strings.language,
-          onSelected: onLocaleChanged,
-          itemBuilder: (context) => [
-            CheckedPopupMenuItem(
-              value: const Locale('en'),
-              checked: locale.languageCode == 'en',
-              child: const Text('English'),
-            ),
-            CheckedPopupMenuItem(
-              value: const Locale('ru'),
-              checked: locale.languageCode == 'ru',
-              child: const Text('Русский'),
-            ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
-              locale.languageCode.toUpperCase(),
-              style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                    color: colorScheme.primary,
-                    fontWeight: FontWeight.w800,
-                  ),
-            ),
-          ),
-        ),
-        IconButton(
-          key: const ValueKey('theme-toggle'),
-          tooltip: isDarkMode ? strings.switchToLight : strings.switchToDark,
-          onPressed: onThemeModeChanged == null
-              ? null
-              : () => onThemeModeChanged!(!isDarkMode),
-          icon: Icon(
-            isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
           ),
         ),
       ],

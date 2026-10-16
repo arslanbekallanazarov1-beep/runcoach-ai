@@ -134,7 +134,7 @@ class TrainingPlanService {
     final headers = <String, String>{'Content-Type': 'application/json'};
     final token = await _tokenProvider?.call();
     if (token != null && token.isNotEmpty) {
-      headers['Authorization'] = '******';
+      headers['Authorization'] = 'Bearer $token';
     }
     return headers;
   }
@@ -169,11 +169,14 @@ class TrainingPlanService {
     final failure = switch (detail) {
       'plan_ai_not_configured' => TrainingPlanFailure.notConfigured,
       'plan_ai_timeout' => TrainingPlanFailure.providerTimeout,
+      'plan_rate_limit_exceeded' => TrainingPlanFailure.rateLimitExceeded,
       'plan_ai_provider_error' ||
       'plan_generation_unavailable' =>
         TrainingPlanFailure.providerUnavailable,
       'plan_invalid_response' => TrainingPlanFailure.invalidResponse,
-      _ => TrainingPlanFailure.http,
+      _ => response.statusCode == 429
+          ? TrainingPlanFailure.rateLimitExceeded
+          : TrainingPlanFailure.http,
     };
     return TrainingPlanException(
       detail ?? 'The plan service could not complete the request.',
@@ -200,6 +203,7 @@ enum TrainingPlanFailure {
   notConfigured,
   providerTimeout,
   providerUnavailable,
+  rateLimitExceeded,
   invalidResponse,
   http,
 }

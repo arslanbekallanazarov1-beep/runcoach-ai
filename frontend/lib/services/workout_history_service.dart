@@ -144,6 +144,19 @@ class WorkoutHistoryService extends ChangeNotifier {
       );
     }
 
+    final historyApi = _historyApi;
+    if (historyApi != null) {
+      await historyApi.analyzeRun(
+        distanceKm: distanceKm,
+        timeSeconds: timeSeconds,
+        averageHeartRate: 140,
+        rpe: 5,
+        language: _language,
+      );
+      await load();
+      return;
+    }
+
     final paceMinPerKm = (timeSeconds / 60.0) / distanceKm;
 
     final workout = WorkoutHistory(

@@ -8,6 +8,7 @@ import 'package:runcoach_ai/services/gear_tracker_service.dart';
 import 'package:runcoach_ai/services/coach_speech_service.dart';
 import 'package:runcoach_ai/services/run_analysis_service.dart';
 import 'package:runcoach_ai/services/workout_history_service.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _MockSpeechService implements CoachSpeechService {
   @override
@@ -20,59 +21,50 @@ class _MockSpeechService implements CoachSpeechService {
   Future<void> stop() async {}
 }
 
+Widget _app() {
+  final client = MockClient((request) async {
+    if (request.method == 'GET') {
+      return http.Response('{"runs":[]}', 200);
+    }
+    throw http.ClientException('offline');
+  });
+  return RunCoachApp(
+    service: RunAnalysisService(client: client),
+    initialUser: const AuthUser(
+      id: 'test-user',
+      email: 'runner@example.com',
+      firstName: 'Test',
+      lastName: 'Runner',
+    ),
+    gearTracker: GearTrackerService(storage: MemoryGearStorage()),
+    workoutHistory: WorkoutHistoryService(
+      storage: MemoryWorkoutStorage(),
+    ),
+    speechService: _MockSpeechService(),
+  );
+}
+
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('switches core interface labels between English and Russian', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
 
-    final client = MockClient((request) async {
-      if (request.method == 'GET') {
-        return http.Response('{"runs":[]}', 200);
-      }
-      throw http.ClientException('offline');
-    });
-    await tester.pumpWidget(
-      RunCoachApp(
-        service: RunAnalysisService(client: client),
-        initialUser: const AuthUser(
-          id: 'test-user',
-          email: 'runner@example.com',
-          firstName: 'Test',
-          lastName: 'Runner',
-        ),
-        gearTracker: GearTrackerService(storage: MemoryGearStorage()),
-        workoutHistory: WorkoutHistoryService(
-          storage: MemoryWorkoutStorage(),
-        ),
-        speechService: _MockSpeechService(),
-      ),
-    );
+    await tester.pumpWidget(_app());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    final fields = find.byType(TextFormField);
-    await tester.enterText(fields.at(0), '5.0');
-    await tester.enterText(fields.at(1), '30');
-    await tester.enterText(fields.at(2), '140');
-    await tester.ensureVisible(find.text('Analyze Run'));
-    await tester.tap(find.text('Analyze Run'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text('Training plan'), findsWidgets);
+    expect(find.byKey(const ValueKey('language-toggle')), findsNothing);
 
-    expect(find.text('Analyze Run'), findsOneWidget);
-    expect(find.text('Recent runs'), findsWidgets);
-    expect(
-      find.text(
-        'Could not reach the RunCoach server. Check that it is running and your device can connect.',
-      ),
-      findsOneWidget,
-    );
+    await tester.tap(find.byKey(const ValueKey('tab-profile')));
+    await tester.pumpAndSettle();
 
-    await tester.fling(
-        find.byType(Scrollable).first, const Offset(0, 1000), 1000);
-    await tester.pump(const Duration(milliseconds: 300));
     await tester.tap(find.byKey(const ValueKey('language-toggle')));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
@@ -80,42 +72,21 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Анализ пробежки'), findsOneWidget);
     expect(find.text('RU'), findsOneWidget);
-    await tester.fling(
-      find.byType(CustomScrollView).first,
-      const Offset(0, -1000),
-      1000,
-    );
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Недавние пробежки'), findsWidgets);
-    expect(find.text('Расстояние'), findsOneWidget);
-    expect(
-      find.text(
-        'Не удалось связаться с сервером RunCoach. Проверьте, что сервер запущен и устройство может к нему подключиться.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Профиль'), findsWidgets);
   });
 
-  testWidgets('switches between light and dark app themes', (tester) async {
-    final client = MockClient((_) async => http.Response('{"runs":[]}', 200));
-    await tester.pumpWidget(
-      RunCoachApp(
-        service: RunAnalysisService(client: client),
-        initialUser: const AuthUser(
-          id: 'test-user',
-          email: 'runner@example.com',
-          firstName: 'Test',
-          lastName: 'Runner',
-        ),
-        gearTracker: GearTrackerService(storage: MemoryGearStorage()),
-        workoutHistory: WorkoutHistoryService(
-          storage: MemoryWorkoutStorage(),
-        ),
-        speechService: _MockSpeechService(),
-      ),
-    );
+  testWidgets('switches between light and dark app themes from Profile', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.byKey(const ValueKey('theme-toggle')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('tab-profile')));
+    await tester.pumpAndSettle();
 
     expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
 
@@ -136,5 +107,27 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
       ThemeMode.light,
     );
+  });
+
+  testWidgets('restores saved locale and theme from SharedPreferences', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'theme_mode': ThemeMode.dark.index,
+      'locale': 'ru',
+    });
+    await tester.pumpWidget(_app());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
+      ThemeMode.dark,
+    );
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
+      const Locale('ru'),
+    );
+    expect(find.text('План тренировок'), findsWidgets);
   });
 }

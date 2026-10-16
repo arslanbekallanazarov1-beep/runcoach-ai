@@ -65,7 +65,7 @@ void main() {
 
     expect(submittedRequest.method, 'POST');
     expect(submittedRequest.url.path, '/api/v1/training-plan');
-    expect(submittedRequest.headers['authorization'], '******');
+    expect(submittedRequest.headers['authorization'], 'Bearer test-token');
     expect(jsonDecode(submittedRequest.body), {
       'goal': 'Almaty Half Marathon',
       'fitness_level': 'beginner',
@@ -117,7 +117,7 @@ void main() {
       requests.last.url.path,
       '/api/v1/training-plan/plan-123/workouts/workout-mon',
     );
-    expect(requests.last.headers['authorization'], '******');
+    expect(requests.last.headers['authorization'], 'Bearer test-token');
     expect(jsonDecode(requests.last.body), {'completed': true});
     service.close();
   });
@@ -146,8 +146,6 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: TrainingPlanScreen(
           languageCode: 'en',
-          onLocaleChanged: (_) {},
-          onThemeModeChanged: (_) {},
           service: TrainingPlanService(
             client: client,
             baseUrl: 'http://localhost:8000',
@@ -210,8 +208,6 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: TrainingPlanScreen(
           languageCode: 'en',
-          onLocaleChanged: (_) {},
-          onThemeModeChanged: (_) {},
           service: TrainingPlanService(
             client: client,
             baseUrl: 'http://localhost:8000',
@@ -265,8 +261,6 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: TrainingPlanScreen(
           languageCode: 'en',
-          onLocaleChanged: (_) {},
-          onThemeModeChanged: (_) {},
           service: TrainingPlanService(
             client: client,
             baseUrl: 'http://localhost:8000',

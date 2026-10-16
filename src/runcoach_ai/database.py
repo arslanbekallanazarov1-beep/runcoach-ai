@@ -7,9 +7,16 @@ from sqlalchemy.orm import DeclarativeBase
 
 
 def normalize_database_url(database_url: str) -> str:
-    """Select async drivers for common cloud-provided database URLs."""
+    """Select async drivers for common cloud-provided database URLs.
+
+    Compatible with:
+    - postgresql:// / postgres:// (automatically converted to postgresql+asyncpg://)
+    - postgresql+asyncpg:// (kept as is)
+    - sqlite:// (converted to sqlite+aiosqlite://)
+    - sqlite+aiosqlite:// (kept as is)
+    """
     url = make_url(database_url.strip())
-    if url.drivername in {"postgres", "postgresql"}:
+    if url.drivername in {"postgres", "postgresql", "postgresql+psycopg2"}:
         url = url.set(drivername="postgresql+asyncpg")
     elif url.drivername == "sqlite":
         url = url.set(drivername="sqlite+aiosqlite")
@@ -31,6 +38,19 @@ def add_missing_run_columns(connection: Connection) -> None:
     """Add profile and run columns to databases created by earlier MVP versions."""
     inspector = inspect(connection)
     tables = set(inspector.get_table_names())
+
+    if "training_plan_workouts" in tables:
+        workout_columns = {
+            column["name"]
+            for column in inspector.get_columns("training_plan_workouts")
+        }
+        if "week_focus" not in workout_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE training_plan_workouts "
+                    "ADD COLUMN week_focus VARCHAR(200)"
+                )
+            )
 
     if "users" in tables:
         user_columns = {column["name"] for column in inspector.get_columns("users")}
@@ -74,4 +94,41 @@ def add_missing_run_columns(connection: Connection) -> None:
         if "base_recommendation" not in analysis_columns:
             connection.execute(
                 text("ALTER TABLE run_analyses ADD COLUMN base_recommendation VARCHAR(100)")
+            )
+
+    if "training_plans" not in tables:
+        connection.execute(
+            text(
+                """
+                CREATE TABLE training_plans (
+                    id VARCHAR(36) PRIMARY KEY,
+                    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    title VARCHAR(160) NOT NULL,
+                    overview VARCHAR(1000) NOT NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'active',
+                    current_week INTEGER NOT NULL DEFAULT 1,
+                    language VARCHAR(5) NOT NULL DEFAULT 'en',
+                    created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+                )
+                """
+            )
+        )
+        if "training_plan_workouts" not in tables:
+            connection.execute(
+                text(
+                    """
+                    CREATE TABLE training_plan_workouts (
+                        id VARCHAR(36) PRIMARY KEY,
+                        plan_id VARCHAR(36) NOT NULL REFERENCES training_plans(id) ON DELETE CASCADE,
+                        week_number INTEGER NOT NULL CHECK (week_number >= 1),
+                        week_focus VARCHAR(200),
+                        day_of_week VARCHAR(40) NOT NULL,
+                        title VARCHAR(100) NOT NULL,
+                        description VARCHAR(500) NOT NULL,
+                        duration_minutes INTEGER NOT NULL CHECK (duration_minutes >= 1),
+                        completed_at TIMESTAMP WITH TIME ZONE
+                    )
+                    """
+                )
             )

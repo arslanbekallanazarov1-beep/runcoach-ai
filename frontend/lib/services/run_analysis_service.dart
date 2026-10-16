@@ -36,8 +36,8 @@ class RunAnalysisService {
   ///    `--dart-define=API_BASE_URL=...` at build/run time), including an
   ///    HTTPS URL for a deployed backend.
   /// 3. Platform default: `http://localhost:8000` on Web;
-  ///    `http://192.168.1.3:8000` on mobile (the host machine's LAN address so
-  ///    a real device does not point at localhost).
+  ///    `https://runcoach-ai-backend.onrender.com` on mobile so a release APK
+  ///    talks to the deployed API unless a dart-define overrides it.
   ///
   /// To make the app talk to a backend at a specific address, prefer option 1
   /// or 2 with `--dart-define`. For example, from the repo root:
@@ -63,11 +63,19 @@ class RunAnalysisService {
     if (dartDefineUrl.trim().isNotEmpty) {
       return normalizeBaseUrl(dartDefineUrl);
     }
-    return kIsWeb ? 'http://localhost:8000' : 'http://192.168.1.3:8000';
+    return kIsWeb
+        ? 'http://localhost:8000'
+        : 'https://runcoach-ai-backend.onrender.com';
   }
 
-  static String normalizeBaseUrl(String value) =>
-      value.trim().replaceFirst(RegExp(r'/+$'), '');
+  static String normalizeBaseUrl(String value) {
+    var url = value.trim().replaceFirst(RegExp(r'/+$'), '');
+    if (url.endsWith('/api/v1')) {
+      url = url.substring(0, url.length - '/api/v1'.length);
+      url = url.replaceFirst(RegExp(r'/+$'), '');
+    }
+    return url;
+  }
 
   static const _endpointPath = '/api/v1/analyze_run';
 

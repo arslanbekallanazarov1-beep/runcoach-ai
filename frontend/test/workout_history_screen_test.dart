@@ -15,14 +15,20 @@ class _ToggleFailingStorage extends MemoryWorkoutStorage {
 }
 
 Widget _historyApp(WorkoutHistoryService service) {
+  final historyKey = GlobalKey<WorkoutHistoryScreenState>();
   return MaterialApp(
     supportedLocales: const [Locale('en'), Locale('ru')],
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
-    home: WorkoutHistoryScreen(
-      languageCode: 'en',
-      onLocaleChanged: (_) {},
-      onThemeModeChanged: (_) {},
-      service: service,
+    home: Scaffold(
+      body: WorkoutHistoryScreen(
+        key: historyKey,
+        languageCode: 'en',
+        service: service,
+      ),
+      floatingActionButton: FloatingActionButton(
+        onPressed: () => historyKey.currentState?.showAddWorkoutDialog(),
+        child: const Icon(Icons.add),
+      ),
     ),
   );
 }
@@ -41,6 +47,8 @@ void main() {
     await tester.pumpWidget(_historyApp(service));
     await tester.pumpAndSettle();
     expect(service.workouts, hasLength(1));
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.byIcon(Icons.add), findsOneWidget);
 
     await tester.tap(find.byTooltip('Delete'));
     await tester.pumpAndSettle();

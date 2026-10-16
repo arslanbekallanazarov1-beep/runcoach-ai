@@ -31,7 +31,18 @@ class ModelTests(unittest.TestCase):
 
         self.assertEqual(
             set(Base.metadata.tables),
-            {"users", "runs", "run_analyses", "recommendations"},
+            {
+                "users",
+                "runs",
+                "run_analyses",
+                "recommendations",
+                "training_plans",
+                "training_plan_workouts",
+            },
+        )
+        self.assertIn(
+            "week_focus",
+            models.TrainingPlanWorkout.__table__.c,
         )
         self.assertTrue(models.RunAnalysis.__table__.c.run_id.unique)
         self.assertIn(
@@ -84,7 +95,14 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
 
             self.assertEqual(
                 set(table_names),
-                {"users", "runs", "run_analyses", "recommendations"},
+                {
+                    "users",
+                    "runs",
+                    "run_analyses",
+                    "recommendations",
+                    "training_plans",
+                    "training_plan_workouts",
+                },
             )
         finally:
             await sqlite_engine.dispose()
@@ -101,6 +119,9 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
                 )
                 await connection.exec_driver_sql(
                     "CREATE TABLE users (id INTEGER PRIMARY KEY, email VARCHAR(255))"
+                )
+                await connection.exec_driver_sql(
+                    "CREATE TABLE training_plan_workouts (id INTEGER PRIMARY KEY)"
                 )
                 await connection.run_sync(add_missing_run_columns)
                 run_columns = await connection.run_sync(
@@ -121,6 +142,14 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
                         for column in inspect(sync_connection).get_columns("users")
                     }
                 )
+                plan_workout_columns = await connection.run_sync(
+                    lambda sync_connection: {
+                        column["name"]
+                        for column in inspect(sync_connection).get_columns(
+                            "training_plan_workouts"
+                        )
+                    }
+                )
 
             self.assertIn("pace_formatted", run_columns)
             self.assertIn("sleep_hours", run_columns)
@@ -128,6 +157,7 @@ class ApplicationTests(unittest.IsolatedAsyncioTestCase):
             self.assertIn("base_recommendation", analysis_columns)
             self.assertIn("password_hash", user_columns)
             self.assertIn("first_name", user_columns)
+            self.assertIn("week_focus", plan_workout_columns)
             self.assertIn("goal", user_columns)
             self.assertIn("experience_level", user_columns)
             self.assertIn("weekly_mileage_km", user_columns)

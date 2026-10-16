@@ -9,16 +9,12 @@ import '../widgets/app_surface_card.dart';
 class TrainingPlanScreen extends StatefulWidget {
   const TrainingPlanScreen({
     required this.languageCode,
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
     super.key,
     this.service,
     this.tokenProvider,
   });
 
   final String languageCode;
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
   final TrainingPlanService? service;
   final Future<String?> Function()? tokenProvider;
 
@@ -173,6 +169,7 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
       TrainingPlanFailure.connection => strings.planGenerationFailed,
       TrainingPlanFailure.notConfigured => strings.planProviderNotConfigured,
       TrainingPlanFailure.providerTimeout => strings.planProviderTimeout,
+      TrainingPlanFailure.rateLimitExceeded => strings.planRateLimitExceeded,
       TrainingPlanFailure.providerUnavailable =>
         strings.planProviderUnavailable,
       TrainingPlanFailure.invalidResponse => strings.planInvalidResponse,
@@ -194,10 +191,7 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _PlanHeader(
-                    onLocaleChanged: widget.onLocaleChanged,
-                    onThemeModeChanged: widget.onThemeModeChanged,
-                  ),
+                  _PlanHeader(),
                   const SizedBox(height: 24),
                   if (_isLoadingSavedPlan) ...[
                     const LinearProgressIndicator(),
@@ -361,67 +355,18 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
 }
 
 class _PlanHeader extends StatelessWidget {
-  const _PlanHeader({
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
-  });
-
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
+  const _PlanHeader();
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final locale = Localizations.localeOf(context);
-    final isDarkMode = colorScheme.brightness == Brightness.dark;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            strings.trainingPlan,
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        PopupMenuButton<Locale>(
-          key: const ValueKey('plan-language-toggle'),
-          tooltip: strings.language,
-          onSelected: onLocaleChanged,
-          itemBuilder: (context) => [
-            CheckedPopupMenuItem(
-              value: const Locale('en'),
-              checked: locale.languageCode == 'en',
-              child: const Text('English'),
-            ),
-            CheckedPopupMenuItem(
-              value: const Locale('ru'),
-              checked: locale.languageCode == 'ru',
-              child: const Text('Русский'),
-            ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              locale.languageCode.toUpperCase(),
-              style: TextStyle(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: isDarkMode ? strings.switchToLight : strings.switchToDark,
-          onPressed: () => onThemeModeChanged(!isDarkMode),
-          icon: Icon(
-            isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-          ),
-        ),
-      ],
+    return Text(
+      strings.trainingPlan,
+      style: Theme.of(context)
+          .textTheme
+          .headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800),
     );
   }
 }

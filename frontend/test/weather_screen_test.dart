@@ -95,8 +95,6 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: WeatherScreen(
           languageCode: 'en',
-          onLocaleChanged: (_) {},
-          onThemeModeChanged: (_) {},
           service: weatherService,
           notifier: notifier,
           speechService: speech,
@@ -192,8 +190,6 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: WeatherScreen(
           languageCode: 'en',
-          onLocaleChanged: (_) {},
-          onThemeModeChanged: (_) {},
           service: service,
           locationProvider: _FixedLocationProvider(
             const WeatherCoordinates(latitude: 40.7, longitude: -74.0),

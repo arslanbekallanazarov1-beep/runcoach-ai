@@ -44,8 +44,6 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         home: AuthScreen(
           service: service,
-          languageCode: 'en',
-          onLocaleChanged: (_) {},
           onAuthenticated: (user) => authenticatedUser = user,
         ),
       ),

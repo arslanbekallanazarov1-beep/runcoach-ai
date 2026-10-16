@@ -17,6 +17,68 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from .database import Base
 
 
+class TrainingPlanEntity(Base):
+    """Stored training plan generated for a user."""
+
+    __tablename__ = "training_plans"
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    user_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    title: Mapped[str] = mapped_column(String(160), nullable=False)
+    overview: Mapped[str] = mapped_column(String(1000), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="active")
+    current_week: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    language: Mapped[str] = mapped_column(String(5), nullable=False, default="en")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    workouts: Mapped[list["TrainingPlanWorkout"]] = relationship(
+        back_populates="plan",
+        cascade="all, delete-orphan",
+    )
+
+
+class TrainingPlanWorkout(Base):
+    """Individual workout within a stored training plan."""
+
+    __tablename__ = "training_plan_workouts"
+    __table_args__ = (
+        CheckConstraint("week_number >= 1", name="check_workout_week_positive"),
+        CheckConstraint("duration_minutes >= 1", name="check_workout_duration_positive"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    plan_id: Mapped[UUID] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("training_plans.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    week_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    week_focus: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    day_of_week: Mapped[str] = mapped_column(String(40), nullable=False)
+    title: Mapped[str] = mapped_column(String(100), nullable=False)
+    description: Mapped[str] = mapped_column(String(500), nullable=False)
+    duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    plan: Mapped["TrainingPlanEntity"] = relationship(back_populates="workouts")
+
+
 class User(Base):
     __tablename__ = "users"
 

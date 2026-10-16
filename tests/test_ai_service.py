@@ -34,6 +34,8 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_sends_metrics_to_openrouter_and_returns_feedback(self) -> None:
         response = Mock()
+        response.is_success = True
+        response.status_code = 200
         response.json.return_value = {
             "choices": [{"message": {"content": "Nice work today. Keep your next run easy."}}]
         }
@@ -59,10 +61,11 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Never hallucinate", kwargs["json"]["messages"][0]["content"])
         self.assertIn("base_recommendation", kwargs["json"]["messages"][0]["content"])
         self.assertIn("Base Aerobic Run", kwargs["json"]["messages"][1]["content"])
-        response.raise_for_status.assert_called_once_with()
 
     async def test_uses_configured_model(self) -> None:
         response = Mock()
+        response.is_success = True
+        response.status_code = 200
         response.json.return_value = {"choices": [{"message": {"content": "Well done. Rest easy."}}]}
         client = AsyncMock()
         client.__aenter__.return_value = client
@@ -86,6 +89,8 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_includes_requested_language_in_feedback_prompt(self) -> None:
         response = Mock()
+        response.is_success = True
+        response.status_code = 200
         response.json.return_value = {
             "choices": [{"message": {"content": "Хорошая работа. Отдохните."}}]
         }
@@ -113,6 +118,8 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_training_plan_generation_validates_weekly_json(self) -> None:
         response = Mock()
+        response.is_success = True
+        response.status_code = 200
         response.json.return_value = {
             "choices": [
                 {
@@ -191,8 +198,10 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
         content = client.post.call_args.kwargs["json"]["messages"][1]["content"]
         self.assertIn('"language": "ru"', content)
 
-    async def test_training_plan_rejects_missing_weeks_or_invalid_shape(self) -> None:
+    async def test_training_plan_returns_fallback_on_invalid_shape(self) -> None:
         response = Mock()
+        response.is_success = True
+        response.status_code = 200
         response.json.return_value = {
             "choices": [{"message": {"content": '{"title":"Plan","overview":"x","weeks":[]}'}}]
         }
@@ -205,21 +214,22 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
             patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}, clear=True),
             patch("runcoach_ai.ai_service.httpx.AsyncClient", return_value=client),
         ):
-            with self.assertRaises(AIServiceUnavailable):
-                await generate_training_plan("5k", "beginner", 1, "en")
+            plan = await generate_training_plan("5k", "beginner", 1, "en")
+            self.assertEqual(len(plan.weeks), 1)
+            self.assertEqual(plan.title, "Training Plan: 5k")
+            self.assertGreaterEqual(len(plan.weeks[0].workouts), 3)
 
-    async def test_training_plan_reports_missing_provider_configuration(self) -> None:
+    async def test_training_plan_returns_fallback_on_missing_provider_configuration(self) -> None:
         with (
             patch.dict(os.environ, {}, clear=True),
             patch("runcoach_ai.ai_service.httpx.AsyncClient") as client_class,
         ):
-            with self.assertRaises(AIServiceUnavailable) as raised:
-                await generate_training_plan("5k", "beginner", 1, "en")
-
-        self.assertEqual(raised.exception.code, "plan_ai_not_configured")
+            plan = await generate_training_plan("5k", "beginner", 1, "en")
+            self.assertEqual(len(plan.weeks), 1)
+            self.assertEqual(plan.title, "Training Plan: 5k")
         client_class.assert_not_called()
 
-    async def test_training_plan_maps_provider_timeout_to_specific_error(self) -> None:
+    async def test_training_plan_returns_fallback_on_provider_timeout(self) -> None:
         client = AsyncMock()
         client.__aenter__.return_value = client
         client.__aexit__.return_value = False
@@ -229,10 +239,10 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
             patch.dict(os.environ, {"OPENROUTER_API_KEY": "test-key"}, clear=True),
             patch("runcoach_ai.ai_service.httpx.AsyncClient", return_value=client),
         ):
-            with self.assertRaises(AIServiceUnavailable) as raised:
-                await generate_training_plan("5k", "beginner", 1, "en")
+            plan = await generate_training_plan("5k", "beginner", 1, "en")
+            self.assertEqual(len(plan.weeks), 1)
+            self.assertEqual(plan.title, "Training Plan: 5k")
 
-        self.assertEqual(raised.exception.code, "plan_ai_timeout")
 
     async def test_missing_api_key_returns_fallback_without_request(self) -> None:
         with (
@@ -263,11 +273,17 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(feedback.endswith("Base Aerobic Run."))
 
     async def test_api_error_response_returns_fallback(self) -> None:
+        mock_request = Mock()
+        mock_response_obj = Mock()
+        mock_response_obj.status_code = 500
+
         response = Mock()
+        response.is_success = False
+        response.status_code = 500
         response.raise_for_status.side_effect = httpx.HTTPStatusError(
             "server error",
-            request=Mock(),
-            response=Mock(),
+            request=mock_request,
+            response=mock_response_obj,
         )
         client = AsyncMock()
         client.__aenter__.return_value = client
@@ -284,6 +300,8 @@ class GenerateCoachFeedbackTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_malformed_response_returns_fallback(self) -> None:
         response = Mock()
+        response.is_success = True
+        response.status_code = 200
         response.json.return_value = {"choices": []}
         client = AsyncMock()
         client.__aenter__.return_value = client

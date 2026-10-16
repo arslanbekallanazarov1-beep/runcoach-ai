@@ -9,11 +9,16 @@ class WeatherService {
   WeatherService({
     http.Client? client,
     String? baseUrl,
+    Future<String?> Function()? tokenProvider,
   })  : _client = client ?? http.Client(),
-        _baseUrl = baseUrl ?? RunAnalysisService.baseUrl;
+        _baseUrl = RunAnalysisService.normalizeBaseUrl(
+          baseUrl ?? RunAnalysisService.baseUrl,
+        ),
+        _tokenProvider = tokenProvider;
 
   final http.Client _client;
   final String _baseUrl;
+  final Future<String?> Function()? _tokenProvider;
 
   void close() => _client.close();
 
@@ -22,15 +27,12 @@ class WeatherService {
     required double longitude,
     required String language,
   }) async {
-    final root = _baseUrl.endsWith('/')
-        ? _baseUrl.substring(0, _baseUrl.length - 1)
-        : _baseUrl;
     late final http.Response response;
     try {
       response = await _client
           .post(
-            Uri.parse('$root/api/v1/weather'),
-            headers: const {'Content-Type': 'application/json'},
+            Uri.parse('$_baseUrl/api/v1/weather'),
+            headers: await _headers(),
             body: jsonEncode({
               'latitude': latitude,
               'longitude': longitude,
@@ -53,6 +55,15 @@ class WeatherService {
     } on FormatException catch (error) {
       throw WeatherServiceException(cause: error);
     }
+  }
+
+  Future<Map<String, String>> _headers() async {
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    final token = await _tokenProvider?.call();
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
   }
 }
 

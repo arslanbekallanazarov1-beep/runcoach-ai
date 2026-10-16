@@ -12,13 +12,27 @@ from typing import Any
 
 
 logger = logging.getLogger(__name__)
-_TOKEN_SECRET = os.getenv("SECRET_KEY")
-if not _TOKEN_SECRET:
-    _APP_ENV = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "development")).lower()
-    if _APP_ENV in {"prod", "production"}:
-        raise RuntimeError("SECRET_KEY must be configured in production.")
-    _TOKEN_SECRET = secrets.token_urlsafe(48)
-    logger.warning("SECRET_KEY is not configured; access tokens expire on restart")
+
+
+def get_secret_key() -> str:
+    """Return the SECRET_KEY from the environment or raise RuntimeError.
+
+    Enforces that SECRET_KEY is explicitly configured in .env / environment
+    to prevent session invalidation (HTTP 401) on server restarts.
+    """
+    secret = os.getenv("SECRET_KEY")
+    if not secret or not secret.strip():
+        raise RuntimeError(
+            "SECRET_KEY environment variable is not configured. "
+            "Please set a fixed SECRET_KEY in your .env file or environment "
+            "to ensure user sessions remain valid across server restarts."
+        )
+    return secret.strip()
+
+
+def validate_secret_key() -> str:
+    """Validate that SECRET_KEY is set (used during application startup)."""
+    return get_secret_key()
 
 _PBKDF2_ITERATIONS = 310_000
 _TOKEN_LIFETIME = timedelta(days=30)
@@ -56,6 +70,7 @@ def verify_password(password: str, encoded: str) -> bool:
 
 
 def create_access_token(user_id: str, email: str) -> str:
+    secret = get_secret_key()
     now = datetime.now(timezone.utc)
     header = {"alg": "HS256", "typ": "JWT"}
     payload = {
@@ -66,7 +81,7 @@ def create_access_token(user_id: str, email: str) -> str:
     }
     signing_input = f"{_encode_json(header)}.{_encode_json(payload)}"
     signature = hmac.new(
-        _TOKEN_SECRET.encode("utf-8"),
+        secret.encode("utf-8"),
         signing_input.encode("ascii"),
         hashlib.sha256,
     ).digest()
@@ -75,10 +90,11 @@ def create_access_token(user_id: str, email: str) -> str:
 
 def decode_access_token(token: str) -> dict[str, Any] | None:
     try:
+        secret = get_secret_key()
         encoded_header, encoded_payload, encoded_signature = token.split(".")
         signing_input = f"{encoded_header}.{encoded_payload}"
         expected_signature = hmac.new(
-            _TOKEN_SECRET.encode("utf-8"),
+            secret.encode("utf-8"),
             signing_input.encode("ascii"),
             hashlib.sha256,
         ).digest()

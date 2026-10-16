@@ -370,7 +370,7 @@ class _ProfileHeader extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            strings.trainingPlan,
+            strings.profile,
             style: Theme.of(context)
                 .textTheme
                 .headlineSmall
@@ -378,7 +378,7 @@ class _ProfileHeader extends StatelessWidget {
           ),
         ),
         PopupMenuButton<Locale>(
-          key: const ValueKey('profile-language-toggle'),
+          key: const ValueKey('language-toggle'),
           tooltip: strings.language,
           onSelected: onLocaleChanged,
           itemBuilder: (context) => [
@@ -405,6 +405,7 @@ class _ProfileHeader extends StatelessWidget {
           ),
         ),
         IconButton(
+          key: const ValueKey('theme-toggle'),
           tooltip: isDarkMode ? strings.switchToLight : strings.switchToDark,
           onPressed: () => onThemeModeChanged(!isDarkMode),
           icon: Icon(

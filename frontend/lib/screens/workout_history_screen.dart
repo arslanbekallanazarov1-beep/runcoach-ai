@@ -11,22 +11,18 @@ import '../widgets/app_surface_card.dart';
 class WorkoutHistoryScreen extends StatefulWidget {
   const WorkoutHistoryScreen({
     required this.languageCode,
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
     super.key,
     this.service,
   });
 
   final String languageCode;
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
   final WorkoutHistoryService? service;
 
   @override
-  State<WorkoutHistoryScreen> createState() => _WorkoutHistoryScreenState();
+  State<WorkoutHistoryScreen> createState() => WorkoutHistoryScreenState();
 }
 
-class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
+class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
   late final WorkoutHistoryService _service;
   late final bool _ownsService;
   final _distanceController = TextEditingController();
@@ -39,13 +35,19 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
     super.initState();
     _ownsService = widget.service == null;
     _service = widget.service ?? WorkoutHistoryService();
+    _service.addListener(_onHistoryChanged);
     unawaited(_service.load());
+  }
+
+  void _onHistoryChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
   void dispose() {
     _distanceController.dispose();
     _timeController.dispose();
+    _service.removeListener(_onHistoryChanged);
     if (_ownsService) _service.dispose();
     super.dispose();
   }
@@ -76,12 +78,18 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
         _distanceController.clear();
         _timeController.clear();
       }
+    } on Exception {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).runCoachServerUnavailable)),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isAdding = false);
     }
   }
 
-  void _showAddWorkoutDialog() {
+  void showAddWorkoutDialog() {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -139,10 +147,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _WorkoutHistoryHeader(
-                    onLocaleChanged: widget.onLocaleChanged,
-                    onThemeModeChanged: widget.onThemeModeChanged,
-                  ),
+                  _WorkoutHistoryHeader(),
                   const SizedBox(height: 24),
                   if (_service.isLoaded && _service.loadError != null) ...[
                     _ErrorBanner(message: _service.loadError!),
@@ -152,24 +157,12 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                     _StatsOverview(service: _service),
                     const SizedBox(height: 24),
                   ],
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          strings.recentRuns,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleLarge
-                              ?.copyWith(fontWeight: FontWeight.w700),
-                        ),
-                      ),
-                      if (_service.isLoaded && !_service.isSyncedWithServer)
-                        TextButton.icon(
-                          onPressed: _showAddWorkoutDialog,
-                          icon: const Icon(Icons.add_rounded, size: 20),
-                          label: Text(strings.addWorkout),
-                        ),
-                    ],
+                  Text(
+                    strings.recentRuns,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleLarge
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
                   const SizedBox(height: 8),
                   if (!_service.isLoaded)
@@ -177,9 +170,7 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                   else if (_service.workouts.isEmpty)
                     _EmptyState(
                       message: strings.noRuns,
-                      onAdd: _service.isSyncedWithServer
-                          ? null
-                          : _showAddWorkoutDialog,
+                      onAdd: showAddWorkoutDialog,
                     )
                   else
                     ..._service.workouts.map(
@@ -244,67 +235,18 @@ class _WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
 }
 
 class _WorkoutHistoryHeader extends StatelessWidget {
-  const _WorkoutHistoryHeader({
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
-  });
-
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
+  const _WorkoutHistoryHeader();
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final locale = Localizations.localeOf(context);
-    final isDarkMode = colorScheme.brightness == Brightness.dark;
 
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            strings.recentRuns,
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        PopupMenuButton<Locale>(
-          key: const ValueKey('workout-history-language-toggle'),
-          tooltip: strings.language,
-          onSelected: onLocaleChanged,
-          itemBuilder: (context) => [
-            CheckedPopupMenuItem(
-              value: const Locale('en'),
-              checked: locale.languageCode == 'en',
-              child: const Text('English'),
-            ),
-            CheckedPopupMenuItem(
-              value: const Locale('ru'),
-              checked: locale.languageCode == 'ru',
-              child: const Text('Русский'),
-            ),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              locale.languageCode.toUpperCase(),
-              style: TextStyle(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: isDarkMode ? strings.switchToLight : strings.switchToDark,
-          onPressed: () => onThemeModeChanged(!isDarkMode),
-          icon: Icon(
-            isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-          ),
-        ),
-      ],
+    return Text(
+      strings.recentRuns,
+      style: Theme.of(context)
+          .textTheme
+          .headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800),
     );
   }
 }

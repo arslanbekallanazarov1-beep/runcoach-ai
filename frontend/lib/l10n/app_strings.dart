@@ -147,6 +147,9 @@ class AppStrings {
   String get planProviderUnavailable => isRussian
       ? 'Сервис планов временно недоступен. Попробуйте позже.'
       : 'The plan service is temporarily unavailable. Please try again later.';
+  String get planRateLimitExceeded => isRussian
+      ? 'Исчерпан лимит запросов к AI-сервису. Подождите несколько минут и попробуйте снова.'
+      : 'AI service request limit reached. Please wait a few minutes and try again.';
   String get planInvalidResponse => isRussian
       ? 'Сервис планов вернул некорректный план. Попробуйте ещё раз.'
       : 'The plan service returned an invalid plan. Please try again.';

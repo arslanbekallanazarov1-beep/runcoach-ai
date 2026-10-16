@@ -8,15 +8,11 @@ import '../widgets/app_surface_card.dart';
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
     required this.service,
-    required this.languageCode,
-    required this.onLocaleChanged,
     required this.onAuthenticated,
     super.key,
   });
 
   final AuthService service;
-  final String languageCode;
-  final ValueChanged<Locale> onLocaleChanged;
   final ValueChanged<AuthUser> onAuthenticated;
 
   @override
@@ -91,29 +87,6 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
-                    children: [
-                      PopupMenuButton<Locale>(
-                        tooltip: strings.language,
-                        onSelected: widget.onLocaleChanged,
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: Locale('en'),
-                            child: Text('English'),
-                          ),
-                          const PopupMenuItem(
-                            value: Locale('ru'),
-                            child: Text('Русский'),
-                          ),
-                        ],
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Text(widget.languageCode.toUpperCase()),
-                        ),
-                      ),
-                    ],
-                  ),
                   const Icon(Icons.directions_run_rounded, size: 52),
                   const SizedBox(height: 10),
                   Text(

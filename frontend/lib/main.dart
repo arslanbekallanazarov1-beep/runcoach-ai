@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/auth_user.dart';
 import 'screens/auth_screen.dart';
 import 'screens/gear_tracker_screen.dart';
-import 'screens/analyze_run_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/training_plan_screen.dart';
 import 'screens/workout_history_screen.dart';
@@ -56,6 +56,9 @@ class _RunCoachAppState extends State<RunCoachApp> {
   bool _isRestoringSession = true;
   bool _sessionRestoreFailed = false;
 
+  static const _themeModeKey = 'theme_mode';
+  static const _localeKey = 'locale';
+
   @override
   void initState() {
     super.initState();
@@ -67,7 +70,31 @@ class _RunCoachAppState extends State<RunCoachApp> {
     _isRestoringSession = widget.initialUser == null;
     unawaited(_gearTracker.load());
     unawaited(_workoutHistory.load());
+    unawaited(_loadSettings());
     if (_isRestoringSession) unawaited(_restoreSession());
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final themeModeIndex = prefs.getInt(_themeModeKey);
+    final localeCode = prefs.getString(_localeKey);
+    if (!mounted) return;
+    setState(() {
+      if (themeModeIndex != null &&
+          themeModeIndex >= 0 &&
+          themeModeIndex < ThemeMode.values.length) {
+        _themeMode = ThemeMode.values[themeModeIndex];
+      }
+      if (localeCode == 'en' || localeCode == 'ru') {
+        _locale = Locale(localeCode!);
+      }
+    });
+  }
+
+  Future<void> _saveSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_themeModeKey, _themeMode.index);
+    await prefs.setString(_localeKey, _locale.languageCode);
   }
 
   @override
@@ -125,10 +152,12 @@ class _RunCoachAppState extends State<RunCoachApp> {
     setState(() {
       _themeMode = useDarkMode ? ThemeMode.dark : ThemeMode.light;
     });
+    unawaited(_saveSettings());
   }
 
   void _setLocale(Locale locale) {
     setState(() => _locale = locale);
+    unawaited(_saveSettings());
   }
 
   @override
@@ -149,8 +178,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
                   ? _SessionRestoreError(onContinue: _discardBrokenSession)
                   : AuthScreen(
                       service: _authService,
-                      languageCode: _locale.languageCode,
-                      onLocaleChanged: _setLocale,
                       onAuthenticated: _setUser,
                     )
               : _RunCoachHome(
@@ -234,6 +261,7 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
   int _selectedIndex = 0;
   late final RunAnalysisService _historyRunService;
   late final bool _ownsHistoryRunService;
+  final _workoutHistoryKey = GlobalKey<WorkoutHistoryScreenState>();
 
   @override
   void initState() {
@@ -276,33 +304,20 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
-          AnalyzeRunScreen(
-            service: widget.service,
-            tokenProvider: () async => widget.authService.accessToken,
-            gearTracker: widget.gearTracker,
-            speechService: widget.speechService,
-            languageCode: widget.languageCode,
-            onThemeModeChanged: widget.onThemeModeChanged,
-            onLocaleChanged: widget.onLocaleChanged,
-          ),
           TrainingPlanScreen(
             languageCode: widget.languageCode,
-            onLocaleChanged: widget.onLocaleChanged,
-            onThemeModeChanged: widget.onThemeModeChanged,
             tokenProvider: () async => widget.authService.accessToken,
+          ),
+          WorkoutHistoryScreen(
+            key: _workoutHistoryKey,
+            languageCode: widget.languageCode,
+            service: widget.workoutHistory,
           ),
           GearTrackerScreen(gearTracker: widget.gearTracker),
           WeatherScreen(
             languageCode: widget.languageCode,
-            onLocaleChanged: widget.onLocaleChanged,
-            onThemeModeChanged: widget.onThemeModeChanged,
             isActive: _selectedIndex == 3,
-          ),
-          WorkoutHistoryScreen(
-            languageCode: widget.languageCode,
-            onLocaleChanged: widget.onLocaleChanged,
-            onThemeModeChanged: widget.onThemeModeChanged,
-            service: widget.workoutHistory,
+            tokenProvider: () async => widget.authService.accessToken,
           ),
           ProfileScreen(
             user: widget.user,
@@ -315,51 +330,46 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
           ),
         ],
       ),
-      bottomNavigationBar: SafeArea(
-        child: Row(
-          children: [
-            Expanded(
-              child: NavigationBar(
-                selectedIndex: _selectedIndex,
-                onDestinationSelected: (index) {
-                  setState(() => _selectedIndex = index);
-                },
-                destinations: [
-                  NavigationDestination(
-                    key: const ValueKey('tab-training'),
-                    icon: const Icon(Icons.directions_run_rounded),
-                    label: strings.trainingNav,
-                  ),
-                  NavigationDestination(
-                    key: const ValueKey('tab-plan'),
-                    icon: const Icon(Icons.calendar_month_rounded),
-                    label: strings.planNav,
-                  ),
-                  NavigationDestination(
-                    key: const ValueKey('tab-shoes'),
-                    icon: const Icon(Icons.directions_run_rounded),
-                    label: strings.shoesNav,
-                  ),
-                  NavigationDestination(
-                    key: const ValueKey('tab-weather'),
-                    icon: const Icon(Icons.cloud_outlined),
-                    label: strings.weatherNav,
-                  ),
-                  NavigationDestination(
-                    key: const ValueKey('tab-history'),
-                    icon: const Icon(Icons.history_rounded),
-                    label: strings.recentRuns,
-                  ),
-                  NavigationDestination(
-                    key: const ValueKey('tab-profile'),
-                    icon: const Icon(Icons.people_outlined),
-                    label: strings.profile,
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+      floatingActionButton: _selectedIndex == 1
+          ? FloatingActionButton(
+              key: const ValueKey('add-workout-fab'),
+              tooltip: strings.addWorkout,
+              onPressed: () => _workoutHistoryKey.currentState?.showAddWorkoutDialog(),
+              child: const Icon(Icons.add),
+            )
+          : null,
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
+        },
+        destinations: [
+          NavigationDestination(
+            key: const ValueKey('tab-plan'),
+            icon: const Icon(Icons.calendar_month_rounded),
+            label: strings.trainingPlan,
+          ),
+          NavigationDestination(
+            key: const ValueKey('tab-history'),
+            icon: const Icon(Icons.history_rounded),
+            label: strings.recentRuns,
+          ),
+          NavigationDestination(
+            key: const ValueKey('tab-shoes'),
+            icon: const Icon(Icons.directions_run_rounded),
+            label: strings.shoesNav,
+          ),
+          NavigationDestination(
+            key: const ValueKey('tab-weather'),
+            icon: const Icon(Icons.cloud_outlined),
+            label: strings.weatherNav,
+          ),
+          NavigationDestination(
+            key: const ValueKey('tab-profile'),
+            icon: const Icon(Icons.people_outlined),
+            label: strings.profile,
+          ),
+        ],
       ),
     );
   }

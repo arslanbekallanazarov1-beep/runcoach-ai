@@ -100,7 +100,18 @@ void main() {
           configuredUrl: ' ',
           dartDefineUrl: '\t',
         ),
-        kIsWeb ? 'http://localhost:8000' : 'http://192.168.1.3:8000',
+        kIsWeb
+            ? 'http://localhost:8000'
+            : 'https://runcoach-ai-backend.onrender.com',
+      );
+    });
+
+    test('strips a trailing /api/v1 prefix so plan routes are not doubled', () {
+      expect(
+        RunAnalysisService.normalizeBaseUrl(
+          'https://runcoach-ai-backend.onrender.com/api/v1/',
+        ),
+        'https://runcoach-ai-backend.onrender.com',
       );
     });
 

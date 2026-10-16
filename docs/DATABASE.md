@@ -81,6 +81,12 @@ for recovery-aware deterministic recommendations and coach explanations.
 Startup applies additive columns to older local SQLite databases. Use schema
 migrations for production database evolution.
 
+Saved plans use `training_plans` for the authenticated user's active plan and
+`training_plan_workouts` for its week-by-week sessions, including completion
+timestamps. Each stored workout also records its week's focus so a reloaded
+plan retains the generated schedule. Startup adds `week_focus` to existing
+local workout tables when needed.
+
 ```sql
 CREATE TABLE workouts (
     id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),

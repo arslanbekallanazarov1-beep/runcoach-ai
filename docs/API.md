@@ -171,6 +171,21 @@ configuration (`plan_ai_not_configured`), provider timeouts
 (`plan_ai_timeout`), provider errors (`plan_ai_provider_error`), and invalid
 generated plan data (`plan_invalid_response`).
 
+#### Saved plan management
+
+All saved-plan routes require an access token. `POST /api/v1/training-plan`
+generates and saves the plan, replacing the user's existing active plan.
+`GET /api/v1/training-plan` returns the active plan or HTTP 404 when none
+exists. Their response uses the same weekly structure as plan generation and
+includes the plan `id` plus each workout's `id`, `completed`, and
+`completed_at` fields.
+
+`PATCH /api/v1/training-plan/{plan_id}/workouts/{workout_id}` accepts
+`{"completed": true}` to mark a workout complete, or `{"completed": false}`
+to clear its completion date. The response includes `status`, `workout_id`,
+`completed`, and `completed_at`. A workout not belonging to the authenticated
+user's plan returns HTTP 404.
+
 ### 1. User Authentication
 
 #### POST /api/v1/auth/register

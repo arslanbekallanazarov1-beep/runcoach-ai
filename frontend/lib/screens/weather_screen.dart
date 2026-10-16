@@ -13,24 +13,22 @@ import '../widgets/app_surface_card.dart';
 class WeatherScreen extends StatefulWidget {
   const WeatherScreen({
     required this.languageCode,
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
     super.key,
     this.isActive = true,
     this.service,
     this.locationProvider,
     this.notifier,
     this.speechService,
+    this.tokenProvider,
   });
 
   final String languageCode;
   final bool isActive;
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
   final WeatherService? service;
   final WeatherLocationProvider? locationProvider;
   final MorningBriefingNotifier? notifier;
   final CoachSpeechService? speechService;
+  final Future<String?> Function()? tokenProvider;
 
   @override
   State<WeatherScreen> createState() => _WeatherScreenState();
@@ -64,7 +62,8 @@ class _WeatherScreenState extends State<WeatherScreen> {
   @override
   void initState() {
     super.initState();
-    _service = widget.service ?? WeatherService();
+    _service = widget.service ??
+        WeatherService(tokenProvider: widget.tokenProvider);
     _locationProvider =
         widget.locationProvider ?? GeolocatorWeatherLocationProvider();
     _notifier = widget.notifier ?? LocalMorningBriefingNotifier();
@@ -280,10 +279,7 @@ class _WeatherScreenState extends State<WeatherScreen> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _WeatherHeader(
-                    onLocaleChanged: widget.onLocaleChanged,
-                    onThemeModeChanged: widget.onThemeModeChanged,
-                  ),
+                  const _WeatherHeader(),
                   const SizedBox(height: 18),
                   Text(strings.weatherIntro),
                   const SizedBox(height: 18),
@@ -451,57 +447,17 @@ class _WeatherScreenState extends State<WeatherScreen> {
 }
 
 class _WeatherHeader extends StatelessWidget {
-  const _WeatherHeader({
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
-  });
-
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
+  const _WeatherHeader();
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final locale = Localizations.localeOf(context);
-    final isDarkMode = colorScheme.brightness == Brightness.dark;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            strings.weatherTitle,
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        PopupMenuButton<Locale>(
-          tooltip: strings.language,
-          onSelected: onLocaleChanged,
-          itemBuilder: (context) => [
-            const PopupMenuItem(value: Locale('en'), child: Text('English')),
-            const PopupMenuItem(value: Locale('ru'), child: Text('Русский')),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              locale.languageCode.toUpperCase(),
-              style: TextStyle(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: isDarkMode ? strings.switchToLight : strings.switchToDark,
-          onPressed: () => onThemeModeChanged(!isDarkMode),
-          icon: Icon(
-            isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-          ),
-        ),
-      ],
+    return Text(
+      strings.weatherTitle,
+      style: Theme.of(context)
+          .textTheme
+          .headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800),
     );
   }
 }

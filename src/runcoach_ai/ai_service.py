@@ -11,7 +11,18 @@ from pydantic import BaseModel, Field, ValidationError
 
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-DEFAULT_MODEL = "google/gemini-2.0-flash-001"
+
+# Primary model + ordered fallback list tried when primary returns 404 or 429.
+# Set LLM_MODEL env var to override the primary model at runtime.
+DEFAULT_MODEL = "anthropic/claude-3.5-sonnet"
+FALLBACK_MODELS = [
+    "openai/gpt-4o-mini",
+]
+
+# HTTP status codes that indicate rate-limit or model-not-found — worth retrying
+# with the next model in FALLBACK_MODELS before giving up.
+_RETRIABLE_STATUS_CODES = {404, 429}
+
 REQUEST_TIMEOUT_SECONDS = 20.0
 PLAN_REQUEST_TIMEOUT_SECONDS = 90.0
 
@@ -85,6 +96,15 @@ async def _openrouter_completion(
     *,
     timeout_seconds: float = REQUEST_TIMEOUT_SECONDS,
 ) -> str:
+    """Call OpenRouter, automatically trying fallback models on 404/429.
+
+    Raises:
+        AIServiceUnavailable: if the API key is missing.
+        httpx.HTTPStatusError: if all models fail with non-retriable status.
+        httpx.TimeoutException: on request timeout.
+        httpx.HTTPError: on any other network-level error.
+        ValueError: if the response payload has no content.
+    """
     api_key = os.getenv("OPENROUTER_API_KEY")
     if not api_key:
         raise AIServiceUnavailable(
@@ -92,23 +112,72 @@ async def _openrouter_completion(
             code="plan_ai_not_configured",
         )
 
-    payload = {
-        "model": os.getenv("LLM_MODEL", DEFAULT_MODEL),
-        "messages": messages,
-        "temperature": 0.4,
-    }
+    primary_model = os.getenv("LLM_MODEL", DEFAULT_MODEL)
+    models_to_try = [primary_model] + [
+        m for m in FALLBACK_MODELS if m != primary_model
+    ]
+
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
+        "HTTP-Referer": "https://github.com/runcoach-ai",
+        "X-Title": "RunCoach AI",
     }
+
+    last_error: Exception | None = None
     async with httpx.AsyncClient(timeout=timeout_seconds) as client:
-        response = await client.post(OPENROUTER_URL, headers=headers, json=payload)
-    response.raise_for_status()
-    response_data = response.json()
-    content = response_data["choices"][0]["message"]["content"]
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError("OpenRouter response contained no content")
-    return content.strip()
+        for model in models_to_try:
+            payload = {
+                "model": model,
+                "messages": messages,
+                "temperature": 0.4,
+            }
+            try:
+                response = await client.post(
+                    OPENROUTER_URL, headers=headers, json=payload
+                )
+                if response.status_code in _RETRIABLE_STATUS_CODES:
+                    logger.warning(
+                        "OpenRouter returned %s for model '%s' (body: %.500s); "
+                        "trying next fallback model.",
+                        response.status_code,
+                        model,
+                        response.text,
+                    )
+                    last_error = httpx.HTTPStatusError(
+                        f"HTTP {response.status_code}",
+                        request=response.request,
+                        response=response,
+                    )
+                    continue
+
+                if not response.is_success:
+                    logger.error(
+                        "OpenRouter returned unexpected status %s for model '%s' "
+                        "(body: %.500s)",
+                        response.status_code,
+                        model,
+                        response.text,
+                    )
+                    response.raise_for_status()
+
+                response_data = response.json()
+                content = response_data["choices"][0]["message"]["content"]
+                if not isinstance(content, str) or not content.strip():
+                    raise ValueError("OpenRouter response contained no content")
+                logger.debug("OpenRouter: used model '%s' successfully.", model)
+                return content.strip()
+
+            except (httpx.TimeoutException, httpx.NetworkError):
+                raise
+            except httpx.HTTPStatusError:
+                raise
+            except (KeyError, IndexError, TypeError, ValueError):
+                raise
+
+    # All models exhausted — re-raise the last retriable error.
+    assert last_error is not None
+    raise last_error
 
 
 class AIServiceUnavailable(Exception):
@@ -248,17 +317,159 @@ async def generate_coach_feedback(
     return fallback
 
 
+def build_fallback_training_plan(
+    goal: str,
+    fitness_level: str,
+    timeline_weeks: int,
+    language: str = "en",
+) -> TrainingPlan:
+    """Build a deterministic, safe, high-quality training plan template.
+
+    Used when OpenRouter / LLM is unavailable, times out, is rate-limited,
+    or returns an error/invalid JSON. Ensures the client receives a 200 OK
+    valid plan adhering to all safety guidelines.
+    """
+    is_ru = (language or "en").lower().startswith("ru")
+    clean_goal = goal.strip() or ("Бег" if is_ru else "Running")
+    clean_level = fitness_level.strip().lower()
+
+    if is_ru:
+        title = f"План подготовки: {clean_goal}"
+        level_label = {
+            "beginner": "начинающего",
+            "intermediate": "среднего",
+            "advanced": "продвинутого",
+        }.get(clean_level, "базового")
+        overview = (
+            f"Структурированный {timeline_weeks}-недельный план подготовки для "
+            f"{level_label} уровня. План построен на принципах постепенного увеличения "
+            f"нагрузки, безопасного восстановления и развития аэробной выносливости."
+        )
+    else:
+        title = f"Training Plan: {clean_goal}"
+        level_label = {
+            "beginner": "beginner",
+            "intermediate": "intermediate",
+            "advanced": "advanced",
+        }.get(clean_level, "general")
+        overview = (
+            f"A structured {timeline_weeks}-week training plan tailored for "
+            f"{level_label} runners. Focuses on gradual progression, safe recovery, "
+            f"and building consistent aerobic endurance."
+        )
+
+    # Base duration according to fitness level
+    base_duration = 25 if clean_level == "beginner" else (35 if clean_level == "intermediate" else 45)
+
+    weeks: list[PlanWeek] = []
+    for week_num in range(1, timeline_weeks + 1):
+        # Gradual progression: small bump each week, slight taper in the final week if > 2 weeks
+        is_final_week = (week_num == timeline_weeks) and (timeline_weeks > 1)
+        progress_bump = min((week_num - 1) * 2, 20)
+        dur1 = base_duration + progress_bump
+        dur2 = base_duration + progress_bump + 5
+        dur3 = base_duration + progress_bump + 15
+
+        if is_final_week:
+            dur1 = max(base_duration, dur1 - 5)
+            dur2 = max(base_duration, dur2 - 5)
+            dur3 = max(base_duration + 5, dur3 - 10)
+
+        if is_ru:
+            if is_final_week:
+                week_focus = f"Неделя {week_num}: Подводка и закрепление формы"
+            elif week_num == 1:
+                week_focus = f"Неделя {week_num}: Втягивающий период и аэробная база"
+            elif week_num % 4 == 0:
+                week_focus = f"Неделя {week_num}: Разгрузочная неделя и восстановление"
+            else:
+                week_focus = f"Неделя {week_num}: Развитие выносливости и стабильного темпа"
+
+            workouts = [
+                PlanWorkout(
+                    day="Понедельник",
+                    title="Лёгкий восстановительный бег",
+                    description=(
+                        "Спокойная пробежка в разговорном темпе (пульсовая зона 1-2). "
+                        "Контролируйте дыхание и расслабление плеч."
+                    ),
+                    duration_minutes=dur1,
+                ),
+                PlanWorkout(
+                    day="Среда",
+                    title="Темповая работа / Переменный бег",
+                    description=(
+                        "Разминка 10 мин, затем интервалы в умеренном темпе и "
+                        "заключительная заминка. Следите за правильной техникой."
+                    ),
+                    duration_minutes=dur2,
+                ),
+                PlanWorkout(
+                    day="Суббота",
+                    title="Длительная аэробная пробежка",
+                    description=(
+                        "Самая протяжённая пробежка недели в комфортном темпе. "
+                        "Ориентируйтесь на ровный шаг и комфортное самочувствие."
+                    ),
+                    duration_minutes=dur3,
+                ),
+            ]
+        else:
+            if is_final_week:
+                week_focus = f"Week {week_num}: Taper and race readiness"
+            elif week_num == 1:
+                week_focus = f"Week {week_num}: Base foundation and easy aerobic rhythm"
+            elif week_num % 4 == 0:
+                week_focus = f"Week {week_num}: Recovery week and adaptation"
+            else:
+                week_focus = f"Week {week_num}: Progressive endurance and steady pacing"
+
+            workouts = [
+                PlanWorkout(
+                    day="Monday",
+                    title="Easy Recovery Run",
+                    description=(
+                        "Gentle conversational pace in heart rate Zone 1-2. "
+                        "Focus on relaxed breathing and posture."
+                    ),
+                    duration_minutes=dur1,
+                ),
+                PlanWorkout(
+                    day="Wednesday",
+                    title="Steady Aerobic / Intervals",
+                    description=(
+                        "10 min easy warm-up, followed by controlled moderate segments "
+                        "and an easy cool-down."
+                    ),
+                    duration_minutes=dur2,
+                ),
+                PlanWorkout(
+                    day="Saturday",
+                    title="Long Aerobic Run",
+                    description=(
+                        "Longest run of the week at a steady, comfortable pace. "
+                        "Builds stamina and cardiorespiratory efficiency."
+                    ),
+                    duration_minutes=dur3,
+                ),
+            ]
+
+        weeks.append(PlanWeek(week=week_num, focus=week_focus, workouts=workouts))
+
+    return TrainingPlan(title=title, overview=overview, weeks=weeks)
+
+
 async def generate_training_plan(
     goal: str,
     fitness_level: str,
     timeline_weeks: int,
     language: str,
 ) -> TrainingPlan:
-    """Generate a personalized training plan using the LLM.
+    """Generate a personalized training plan using LLM with deterministic fallback.
 
-    The plan is validated for proper structure (consecutive weeks) and returned
-    as a TrainingPlan object. All errors are wrapped in AIServiceUnavailable
-    with specific error codes for better client handling.
+    If OpenRouter is unavailable, unconfigured, times out, or returns malformed
+    data, a high-quality deterministic template is returned so the user experience
+    remains seamless and resilient.
 
     Args:
         goal: The user's running goal (e.g., "5K race", "half marathon")
@@ -268,9 +479,6 @@ async def generate_training_plan(
 
     Returns:
         TrainingPlan: A validated training plan object
-
-    Raises:
-        AIServiceUnavailable: If the AI provider is unavailable or returns invalid data
     """
     request_data = json.dumps(
         {
@@ -314,40 +522,52 @@ async def generate_training_plan(
         )
         return plan
 
-    except AIServiceUnavailable:
-        logger.exception("Training plan generation is unavailable")
-        raise
+    except AIServiceUnavailable as error:
+        logger.warning(
+            "AI service unavailable (%s); using deterministic template plan fallback.",
+            error.code,
+        )
+        return build_fallback_training_plan(
+            goal=goal,
+            fitness_level=fitness_level,
+            timeline_weeks=timeline_weeks,
+            language=language,
+        )
 
-    except httpx.TimeoutException as error:
-        logger.exception("AI provider timed out while generating training plan")
-        raise AIServiceUnavailable(
-            "AI provider timed out while generating training plan",
-            code="plan_ai_timeout",
-        ) from error
-
-    except httpx.HTTPStatusError as error:
-        logger.exception("AI provider returned an error while generating training plan")
-        raise AIServiceUnavailable(
-            "AI provider returned an unsuccessful response",
-            code="plan_ai_provider_error",
-        ) from error
+    except httpx.TimeoutException:
+        logger.warning(
+            "AI provider timed out while generating training plan; using template fallback."
+        )
+        return build_fallback_training_plan(
+            goal=goal,
+            fitness_level=fitness_level,
+            timeline_weeks=timeline_weeks,
+            language=language,
+        )
 
     except httpx.HTTPError as error:
-        logger.exception("AI provider request failed while generating training plan")
-        raise AIServiceUnavailable(
-            "AI provider request failed while generating training plan",
-            code="plan_ai_provider_error",
-        ) from error
+        logger.warning(
+            "AI provider HTTP error (%s); using deterministic template plan fallback.",
+            error,
+        )
+        return build_fallback_training_plan(
+            goal=goal,
+            fitness_level=fitness_level,
+            timeline_weeks=timeline_weeks,
+            language=language,
+        )
 
     except (KeyError, IndexError, TypeError, ValueError, ValidationError) as error:
-        logger.exception(
-            f"Could not generate a valid training plan: {error}. "
-            "The LLM response may be malformed or invalid."
+        logger.warning(
+            "AI response was invalid (%s); using deterministic template plan fallback.",
+            error,
         )
-        raise AIServiceUnavailable(
-            f"Could not generate a valid training plan: {error}",
-            code="plan_invalid_response",
-        ) from error
+        return build_fallback_training_plan(
+            goal=goal,
+            fitness_level=fitness_level,
+            timeline_weeks=timeline_weeks,
+            language=language,
+        )
 
 
 async def generate_clothing_advice(

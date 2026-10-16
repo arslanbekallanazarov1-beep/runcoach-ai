@@ -349,6 +349,134 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"], "plan_ai_not_configured")
 
+    async def test_plan_and_weather_routes_require_authentication(self) -> None:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as anonymous:
+            plan = await anonymous.post(
+                "/api/v1/generate-plan",
+                json={
+                    "goal": "10k race",
+                    "fitness_level": "beginner",
+                    "timeline_weeks": 8,
+                    "language": "en",
+                },
+            )
+            saved_plan = await anonymous.get("/api/v1/training-plan")
+            weather = await anonymous.post(
+                "/api/v1/weather",
+                json={"latitude": 43.2, "longitude": 76.9, "language": "en"},
+            )
+
+        self.assertEqual(plan.status_code, 401)
+        self.assertEqual(saved_plan.status_code, 401)
+        self.assertEqual(weather.status_code, 401)
+
+    async def test_saved_training_plan_and_workout_completion_round_trip(self) -> None:
+        from runcoach_ai.ai_service import PlanWeek, PlanWorkout, TrainingPlan
+
+        generated_plan = TrainingPlan(
+            title="Half Marathon Build",
+            overview="Build endurance safely.",
+            weeks=[
+                PlanWeek(
+                    week=1,
+                    focus="Easy foundation",
+                    workouts=[
+                        PlanWorkout(
+                            day=day,
+                            title=f"{day} run",
+                            description="Keep an easy effort.",
+                            duration_minutes=30,
+                        )
+                        for day in ("Monday", "Wednesday", "Saturday")
+                    ],
+                )
+            ],
+        )
+        missing_plan = await self.client.get("/api/v1/training-plan")
+        self.assertEqual(missing_plan.status_code, 404)
+
+        with patch(
+            "runcoach_ai.main.generate_training_plan",
+            new_callable=AsyncMock,
+            return_value=generated_plan,
+        ):
+            created = await self.client.post(
+                "/api/v1/training-plan",
+                json={
+                    "goal": "Half marathon",
+                    "fitness_level": "beginner",
+                    "timeline_weeks": 1,
+                    "language": "en",
+                },
+            )
+
+        self.assertEqual(created.status_code, 200)
+        created_plan = created.json()
+        self.assertEqual(
+            set(created_plan),
+            {"id", "title", "overview", "weeks"},
+        )
+        self.assertEqual(created_plan["title"], generated_plan.title)
+        self.assertEqual(
+            created_plan["weeks"][0]["focus"],
+            generated_plan.weeks[0].focus,
+        )
+        created_workout = created_plan["weeks"][0]["workouts"][0]
+        self.assertEqual(
+            set(created_workout),
+            {
+                "id",
+                "day",
+                "title",
+                "description",
+                "duration_minutes",
+                "completed",
+                "completed_at",
+            },
+        )
+        self.assertFalse(created_workout["completed"])
+        self.assertIsNone(created_workout["completed_at"])
+
+        plan_id = created_plan["id"]
+        workout_id = created_workout["id"]
+        completed_response = await self.client.patch(
+            f"/api/v1/training-plan/{plan_id}/workouts/{workout_id}",
+            json={"completed": True},
+        )
+        self.assertEqual(completed_response.status_code, 200)
+        self.assertEqual(completed_response.json()["workout_id"], workout_id)
+        self.assertTrue(completed_response.json()["completed"])
+        self.assertIsNotNone(completed_response.json()["completed_at"])
+
+        saved = await self.client.get("/api/v1/training-plan")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(
+            saved.json()["weeks"][0]["focus"],
+            generated_plan.weeks[0].focus,
+        )
+        saved_workout = next(
+            workout
+            for week in saved.json()["weeks"]
+            for workout in week["workouts"]
+            if workout["id"] == workout_id
+        )
+        self.assertTrue(saved_workout["completed"])
+        self.assertEqual(
+            saved_workout["completed_at"],
+            completed_response.json()["completed_at"],
+        )
+
+        uncompleted_response = await self.client.patch(
+            f"/api/v1/training-plan/{plan_id}/workouts/{workout_id}",
+            json={"completed": False},
+        )
+        self.assertEqual(uncompleted_response.status_code, 200)
+        self.assertFalse(uncompleted_response.json()["completed"])
+        self.assertIsNone(uncompleted_response.json()["completed_at"])
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",

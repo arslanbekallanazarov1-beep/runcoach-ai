@@ -92,6 +92,10 @@ language. Both run endpoints require `Authorization: Bearer <token>`.
 `lang` (`en` or `ru`), with an optional `lang` query override. It returns
 validated week-by-week JSON. A temporarily unavailable AI provider returns
 HTTP 503.
+Authenticated `POST /api/v1/training-plan` generates and saves the active
+plan, `GET /api/v1/training-plan` loads it, and
+`PATCH /api/v1/training-plan/{plan_id}/workouts/{workout_id}` persists
+checkbox completion changes.
 `POST /api/v1/weather` accepts latitude/longitude and returns a localized
 current forecast and clothing suggestion. Weather provider failures return
 HTTP 502; AI clothing advice falls back to deterministic rules.
@@ -140,6 +144,10 @@ PYTHONPATH=src python -m unittest discover -s tests
   feedback, with deterministic labels localized for the request language
 - **POST /api/v1/generate-plan** - generate a validated structured training
   plan; use `lang=en|ru` or the `language` JSON field
+- **POST /api/v1/training-plan**, **GET /api/v1/training-plan** - generate,
+  save, and retrieve the active authenticated user's plan
+- **PATCH /api/v1/training-plan/{plan_id}/workouts/{workout_id}** - update
+  the saved completion checkbox for a workout
 
 ### Current API
 - `/api/v1/auth/register`, `/api/v1/auth/login`
@@ -147,6 +155,8 @@ PYTHONPATH=src python -m unittest discover -s tests
 - `/api/v1/heart-rate-zones`
 - `/api/v1/analyze_run`, `/api/v1/runs`
 - `/api/v1/generate-plan`, `/generate-plan`
+- `/api/v1/training-plan`
+- `/api/v1/training-plan/{plan_id}/workouts/{workout_id}`
 - `/api/v1/weather`
 
 ## Current Project Structure

@@ -22,9 +22,15 @@ from .ai_service import (
     generate_training_plan,
     localize_analysis_labels,
 )
-from .auth_service import create_access_token, decode_access_token, hash_password, verify_password
+from .auth_service import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    validate_secret_key,
+    verify_password,
+)
 from .database import Base, SessionLocal, add_missing_run_columns, engine
-from .models import Run, RunAnalysis, User
+from .models import Run, RunAnalysis, TrainingPlanEntity, TrainingPlanWorkout, User
 from .heart_rate import calculate_heart_rate_zones
 from .rule_engine import RunInput, analyze_run_metrics
 from .weather_service import fetch_weather
@@ -90,6 +96,64 @@ class WeatherRequest(BaseModel):
         default="en",
         validation_alias=AliasChoices("language", "lang"),
     )
+
+
+class CreateTrainingPlanRequest(BaseModel):
+    goal: str = Field(min_length=2, max_length=160)
+    fitness_level: str = Field(min_length=2, max_length=80)
+    timeline_weeks: int = Field(
+        ge=1,
+        le=52,
+        validation_alias=AliasChoices("timeline_weeks", "weeks"),
+    )
+    language: Literal["en", "ru"] = Field(
+        default="en",
+        validation_alias=AliasChoices("language", "lang"),
+    )
+
+
+class WorkoutCompletionUpdate(BaseModel):
+    completed: bool
+    completed_at: datetime | None = None
+
+    @field_validator("completed_at")
+    @classmethod
+    def normalize_completion_time(cls, value: datetime | None) -> datetime | None:
+        if value is None:
+            return None
+        if value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value.astimezone(timezone.utc)
+
+
+class WorkoutCompletionResponse(BaseModel):
+    status: Literal["updated"]
+    workout_id: UUID
+    completed: bool
+    completed_at: datetime | None
+
+
+class StoredPlanWorkout(BaseModel):
+    id: UUID
+    day: str
+    title: str
+    description: str
+    duration_minutes: int
+    completed: bool
+    completed_at: datetime | None
+
+
+class StoredPlanWeek(BaseModel):
+    week: int
+    focus: str
+    workouts: list[StoredPlanWorkout]
+
+
+class StoredTrainingPlan(BaseModel):
+    id: UUID
+    title: str
+    overview: str
+    weeks: list[StoredPlanWeek]
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -158,6 +222,7 @@ async def get_current_user(
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    validate_secret_key()
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
         await connection.run_sync(add_missing_run_columns)
@@ -269,9 +334,10 @@ async def analyze_run(
 
 @app.post("/api/v1/generate-plan", response_model=TrainingPlan)
 @app.post("/generate-plan", response_model=TrainingPlan, include_in_schema=False)
-async def create_training_plan(
+async def generate_plan_legacy(
     data: TrainingPlanRequest,
     lang: Literal["en", "ru"] | None = Query(default=None),
+    _current_user: User = Depends(get_current_user),
 ) -> TrainingPlan:
     try:
         return await generate_training_plan(
@@ -349,6 +415,211 @@ async def update_profile(
     return {"user": _profile_payload(user)}
 
 
+@app.post("/api/v1/training-plan", response_model=StoredTrainingPlan)
+async def create_training_plan(
+    data: CreateTrainingPlanRequest,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> StoredTrainingPlan:
+    """Generate and save a personalized training plan for the user.
+
+    Any existing active plan is replaced with the new one.
+    """
+    try:
+        ai_plan = await generate_training_plan(
+            goal=data.goal,
+            fitness_level=data.fitness_level,
+            timeline_weeks=data.timeline_weeks,
+            language=data.language,
+        )
+    except AIServiceUnavailable as error:
+        raise HTTPException(
+            status_code=503,
+            detail=error.code,
+        ) from error
+
+    stmt = select(TrainingPlanEntity).where(
+        TrainingPlanEntity.user_id == user.id,
+        TrainingPlanEntity.status == "active",
+    )
+    existing_plan = await session.scalar(stmt)
+    if existing_plan is not None:
+        await session.execute(
+            delete(TrainingPlanWorkout).where(
+                TrainingPlanWorkout.plan_id == existing_plan.id
+            )
+        )
+        await session.delete(existing_plan)
+        await session.commit()
+
+    plan_entity = TrainingPlanEntity(
+        user_id=user.id,
+        title=ai_plan.title,
+        overview=ai_plan.overview,
+        status="active",
+        current_week=1,
+        language=data.language,
+    )
+    session.add(plan_entity)
+    await session.flush()
+
+    for week in ai_plan.weeks:
+        for workout in week.workouts:
+            workout_entity = TrainingPlanWorkout(
+                plan_id=plan_entity.id,
+                week_number=week.week,
+                week_focus=week.focus,
+                day_of_week=workout.day,
+                title=workout.title,
+                description=workout.description,
+                duration_minutes=workout.duration_minutes,
+                completed_at=None,
+            )
+            session.add(workout_entity)
+
+    await session.commit()
+    await session.refresh(plan_entity)
+
+    workout_stmt = (
+        select(TrainingPlanWorkout)
+        .where(TrainingPlanWorkout.plan_id == plan_entity.id)
+        .order_by(
+            TrainingPlanWorkout.week_number,
+            TrainingPlanWorkout.day_of_week,
+        )
+    )
+    workouts = list((await session.execute(workout_stmt)).scalars().all())
+    return _stored_plan_payload(plan_entity, workouts)
+
+
+def _stored_plan_payload(
+    plan: TrainingPlanEntity,
+    workouts: list[TrainingPlanWorkout],
+) -> StoredTrainingPlan:
+    weeks_dict: dict[int, list[TrainingPlanWorkout]] = {}
+    for workout in workouts:
+        weeks_dict.setdefault(workout.week_number, []).append(workout)
+
+    def completion_timestamp(workout: TrainingPlanWorkout) -> datetime | None:
+        completed_at = workout.completed_at
+        if completed_at is not None and completed_at.tzinfo is None:
+            return completed_at.replace(tzinfo=timezone.utc)
+        return completed_at
+
+    return StoredTrainingPlan(
+        id=plan.id,
+        title=plan.title,
+        overview=plan.overview,
+        weeks=[
+            StoredPlanWeek(
+                week=week_num,
+                focus=workouts_list[0].week_focus
+                or f"Week {week_num} Focus",
+                workouts=[
+                    StoredPlanWorkout(
+                        id=workout.id,
+                        day=workout.day_of_week,
+                        title=workout.title,
+                        description=workout.description,
+                        duration_minutes=workout.duration_minutes,
+                        completed=workout.completed_at is not None,
+                        completed_at=completion_timestamp(workout),
+                    )
+                    for workout in sorted(
+                        workouts_list,
+                        key=lambda item: item.day_of_week,
+                    )
+                ],
+            )
+            for week_num, workouts_list in sorted(weeks_dict.items())
+        ],
+    )
+
+
+@app.get("/api/v1/training-plan", response_model=StoredTrainingPlan)
+async def get_training_plan(
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> StoredTrainingPlan:
+    """Get the current active training plan for the authenticated user."""
+    stmt = select(TrainingPlanEntity).where(
+        TrainingPlanEntity.user_id == user.id,
+        TrainingPlanEntity.status == "active",
+    )
+    plan = await session.scalar(stmt)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="No active training plan found.")
+
+    workout_stmt = (
+        select(TrainingPlanWorkout)
+        .where(TrainingPlanWorkout.plan_id == plan.id)
+        .order_by(
+            TrainingPlanWorkout.week_number,
+            TrainingPlanWorkout.day_of_week,
+        )
+    )
+    workouts = list((await session.execute(workout_stmt)).scalars().all())
+    return _stored_plan_payload(plan, workouts)
+
+
+@app.patch(
+    "/api/v1/training-plan/{plan_id}/workouts/{workout_id}",
+    response_model=WorkoutCompletionResponse,
+)
+async def update_workout_completion(
+    plan_id: UUID,
+    workout_id: UUID,
+    update: WorkoutCompletionUpdate,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> WorkoutCompletionResponse:
+    """Update the completion status of a workout."""
+    stmt = select(TrainingPlanWorkout).join(TrainingPlanEntity).where(
+        TrainingPlanWorkout.id == workout_id,
+        TrainingPlanWorkout.plan_id == plan_id,
+        TrainingPlanEntity.user_id == user.id,
+    )
+    workout = await session.scalar(stmt)
+    if workout is None:
+        raise HTTPException(status_code=404, detail="Workout not found.")
+
+    workout.completed_at = (
+        update.completed_at or datetime.now(timezone.utc)
+        if update.completed
+        else None
+    )
+    await session.commit()
+
+    return WorkoutCompletionResponse(
+        status="updated",
+        workout_id=workout_id,
+        completed=workout.completed_at is not None,
+        completed_at=workout.completed_at,
+    )
+
+
+@app.delete("/api/v1/training-plan/{plan_id}")
+async def delete_training_plan(
+    plan_id: UUID,
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    """Delete an inactive training plan."""
+    stmt = select(TrainingPlanEntity).where(
+        TrainingPlanEntity.id == plan_id,
+        TrainingPlanEntity.user_id == user.id,
+    )
+    plan = await session.scalar(stmt)
+    if plan is None:
+        raise HTTPException(status_code=404, detail="Training plan not found.")
+
+    if plan.status != "active":
+        await session.delete(plan)
+        await session.commit()
+
+    return {"status": "deleted"}
+
+
 @app.get("/api/v1/heart-rate-zones")
 async def get_heart_rate_zones(
     user: User = Depends(get_current_user),
@@ -408,7 +679,10 @@ def _training_days(value: str | None) -> list[str]:
 
 
 @app.post("/api/v1/weather")
-async def current_weather(data: WeatherRequest) -> dict[str, object]:
+async def current_weather(
+    data: WeatherRequest,
+    _current_user: User = Depends(get_current_user),
+) -> dict[str, object]:
     try:
         weather = await fetch_weather(data.latitude, data.longitude, data.language)
         advice = await generate_clothing_advice(weather["current"], data.language)

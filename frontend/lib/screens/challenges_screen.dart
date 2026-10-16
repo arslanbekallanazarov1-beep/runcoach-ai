@@ -6,14 +6,7 @@ import '../models/pacemaker_duel.dart';
 import '../widgets/app_surface_card.dart';
 
 class ChallengesScreen extends StatelessWidget {
-  const ChallengesScreen({
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
-    super.key,
-  });
-
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
+  const ChallengesScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -42,10 +35,7 @@ class ChallengesScreen extends StatelessWidget {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _ChallengesHeader(
-                    onLocaleChanged: onLocaleChanged,
-                    onThemeModeChanged: onThemeModeChanged,
-                  ),
+                  const _ChallengesHeader(),
                   const SizedBox(height: 14),
                   Text(strings.challengesIntro),
                   const SizedBox(height: 20),
@@ -145,57 +135,17 @@ class ChallengesScreen extends StatelessWidget {
 }
 
 class _ChallengesHeader extends StatelessWidget {
-  const _ChallengesHeader({
-    required this.onLocaleChanged,
-    required this.onThemeModeChanged,
-  });
-
-  final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
+  const _ChallengesHeader();
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
-    final locale = Localizations.localeOf(context);
-    final isDarkMode = colorScheme.brightness == Brightness.dark;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            strings.challengesTitle,
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800),
-          ),
-        ),
-        PopupMenuButton<Locale>(
-          tooltip: strings.language,
-          onSelected: onLocaleChanged,
-          itemBuilder: (context) => [
-            const PopupMenuItem(value: Locale('en'), child: Text('English')),
-            const PopupMenuItem(value: Locale('ru'), child: Text('Русский')),
-          ],
-          child: Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(
-              locale.languageCode.toUpperCase(),
-              style: TextStyle(
-                color: colorScheme.primary,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
-        IconButton(
-          tooltip: isDarkMode ? strings.switchToLight : strings.switchToDark,
-          onPressed: () => onThemeModeChanged(!isDarkMode),
-          icon: Icon(
-            isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-          ),
-        ),
-      ],
+    return Text(
+      strings.challengesTitle,
+      style: Theme.of(context)
+          .textTheme
+          .headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800),
     );
   }
 }
