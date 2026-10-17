@@ -104,32 +104,51 @@ def fallback_clothing_recommendation(
             if is_russian
             else "Consider moving your run indoors because of thunderstorms."
         )
+
+    if temperature_c > 25:
+        base = (
+            "Футболка + Шорты + кепку"
+            if is_russian
+            else "T-shirt + Shorts + Cap"
+        )
+    elif temperature_c > 10:
+        base = "Футболка + Шорты" if is_russian else "T-shirt + Shorts"
+    elif temperature_c >= 0:
+        base = (
+            "Футболка с рукавом + Тайтсы или шорты"
+            if is_russian
+            else "Long-sleeve shirt + Tights or shorts"
+        )
+    elif temperature_c >= -5:
+        base = (
+            "Футболка с рукавом + Толстовка + Тайтсы"
+            if is_russian
+            else "Long-sleeve shirt + Hoodie + Tights"
+        )
+    elif temperature_c >= -10:
+        base = (
+            "Термобелье + Куртка + Тайтсы"
+            if is_russian
+            else "Thermal underwear + Jacket + Tights"
+        )
+    elif temperature_c >= -15:
+        base = (
+            "Футболка с рукавом + Термобелье + Куртка + Тайтсы"
+            if is_russian
+            else "Long-sleeve shirt + Thermal underwear + Jacket + Tights"
+        )
+    else:
+        base = (
+            "Термобелье + Толстовка + Куртка + Тайтсы"
+            if is_russian
+            else "Thermal underwear + Hoodie + Jacket + Tights"
+        )
+
     if weather_code in {61, 63, 65, 80, 81, 82}:
-        return (
-            "Наденьте лёгкую водонепроницаемую куртку и обувь с хорошим сцеплением."
+        rain_add = (
+            " + Дождевик/водонепроницаемая куртка"
             if is_russian
-            else "Wear a lightweight waterproof jacket and shoes with good grip."
+            else " + waterproof jacket"
         )
-    if temperature_c < 5:
-        return (
-            "Выберите термобельё, лёгкую ветровку, перчатки и шапку."
-            if is_russian
-            else "Wear a thermal base layer, a light windproof jacket, gloves, and a hat."
-        )
-    if temperature_c < 15:
-        return (
-            "Наденьте дышащие слои и лёгкую ветровку."
-            if is_russian
-            else "Wear breathable layers and a lightweight windbreaker."
-        )
-    if temperature_c >= 25:
-        return (
-            "Выберите лёгкую дышащую одежду и кепку; в жару снизьте темп."
-            if is_russian
-            else "Choose lightweight breathable clothes and a cap; slow down in the heat."
-        )
-    return (
-        "Выберите лёгкую дышащую одежду для бега."
-        if is_russian
-        else "Choose lightweight, breathable running clothes."
-    )
+        return base + rain_add
+    return base

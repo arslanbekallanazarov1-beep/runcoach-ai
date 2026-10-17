@@ -128,6 +128,8 @@ class WorkoutHistoryService extends ChangeNotifier {
   Future<void> addWorkout({
     required double distanceKm,
     required int timeSeconds,
+    double elevationGainMeters = 0.0,
+    int averageHeartRate = 0,
   }) async {
     if (!distanceKm.isFinite || distanceKm <= 0) {
       throw ArgumentError.value(
@@ -149,7 +151,7 @@ class WorkoutHistoryService extends ChangeNotifier {
       await historyApi.analyzeRun(
         distanceKm: distanceKm,
         timeSeconds: timeSeconds,
-        averageHeartRate: 140,
+        averageHeartRate: averageHeartRate > 0 ? averageHeartRate : 140,
         rpe: 5,
         language: _language,
       );
@@ -165,6 +167,8 @@ class WorkoutHistoryService extends ChangeNotifier {
       distanceKm: distanceKm,
       timeSeconds: timeSeconds,
       paceMinPerKm: paceMinPerKm,
+      elevationGainMeters: elevationGainMeters,
+      averageHeartRate: averageHeartRate,
     );
 
     final updated = [workout, ..._workouts];

@@ -307,6 +307,8 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
         children: [
           DashboardScreen(
             languageCode: widget.languageCode,
+            workoutHistory: widget.workoutHistory,
+            user: widget.user,
           ),
           TrainingPlanScreen(
             languageCode: widget.languageCode,
@@ -331,6 +333,7 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             onLocaleChanged: widget.onLocaleChanged,
             onThemeModeChanged: widget.onThemeModeChanged,
             onLogout: () => _showLogoutConfirmation(context),
+            workoutHistory: widget.workoutHistory,
           ),
         ],
       ),

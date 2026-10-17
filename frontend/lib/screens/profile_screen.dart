@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart';
 import '../models/auth_user.dart';
 import '../services/auth_service.dart';
+import '../services/workout_history_service.dart';
 import '../widgets/app_surface_card.dart';
 import '../widgets/heart_rate_zones_display.dart';
 
@@ -17,6 +18,7 @@ class ProfileScreen extends StatefulWidget {
     required this.onLocaleChanged,
     required this.onThemeModeChanged,
     required this.onLogout,
+    required this.workoutHistory,
     super.key,
   });
 
@@ -27,6 +29,7 @@ class ProfileScreen extends StatefulWidget {
   final ValueChanged<Locale> onLocaleChanged;
   final ValueChanged<bool> onThemeModeChanged;
   final Future<void> Function() onLogout;
+  final WorkoutHistoryService workoutHistory;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -198,7 +201,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 ?.copyWith(fontWeight: FontWeight.w700),
                           ),
                           const SizedBox(height: 16),
-                          _UserInfoSection(user: widget.user),
+                          _UserInfoSection(
+                            user: widget.user,
+                            workoutHistory: widget.workoutHistory,
+                          ),
                           const SizedBox(height: 20),
                           _HeartRateProfileSection(
                             formKey: _formKey,
@@ -420,83 +426,93 @@ class _ProfileHeader extends StatelessWidget {
 class _UserInfoSection extends StatelessWidget {
   const _UserInfoSection({
     required this.user,
+    required this.workoutHistory,
   });
 
   final AuthUser user;
+  final WorkoutHistoryService workoutHistory;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
+    return AnimatedBuilder(
+      animation: workoutHistory,
+      builder: (context, child) {
+        final totalDist = '${workoutHistory.totalDistanceKm.toStringAsFixed(1)} km';
+        final calories = '${(workoutHistory.totalDistanceKm * 65).toStringAsFixed(0)} kcal';
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: colorScheme.primary,
-                borderRadius: BorderRadius.circular(28),
-              ),
-              child: Icon(
-                Icons.person_rounded,
-                size: 32,
-                color: colorScheme.onPrimary,
-              ),
+            Row(
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    color: colorScheme.primary,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+                  child: Icon(
+                    Icons.person_rounded,
+                    size: 32,
+                    color: colorScheme.onPrimary,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${user.firstName} ${user.lastName}',
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        user.email,
+                        style: Theme.of(context)
+                            .textTheme
+                            .bodyMedium
+                            ?.copyWith(color: colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${user.firstName} ${user.lastName}',
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w600),
+            const SizedBox(height: 20),
+            Divider(color: colorScheme.outlineVariant, thickness: 1),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _InfoCard(
+                    title: strings.kilometersOfProgress,
+                    value: totalDist,
+                    icon: Icons.directions_run_rounded,
+                    color: colorScheme.primary,
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    user.email,
-                    style: Theme.of(context)
-                        .textTheme
-                        .bodyMedium
-                        ?.copyWith(color: colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _InfoCard(
+                    title: strings.calories,
+                    value: calories,
+                    icon: Icons.local_fire_department_rounded,
+                    color: Colors.orange,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ],
-        ),
-        const SizedBox(height: 20),
-        Divider(color: colorScheme.outlineVariant, thickness: 1),
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            Expanded(
-              child: _InfoCard(
-                title: strings.kilometersOfProgress,
-                value: '--',
-                icon: Icons.directions_run_rounded,
-                color: colorScheme.primary,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _InfoCard(
-                title: strings.calories,
-                value: '--',
-                icon: Icons.local_fire_department_rounded,
-                color: Colors.orange,
-              ),
-            ),
-          ],
-        ),
-      ],
+        );
+      },
     );
   }
 }

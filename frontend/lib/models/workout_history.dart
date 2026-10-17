@@ -5,6 +5,8 @@ class WorkoutHistory {
     required this.distanceKm,
     required this.timeSeconds,
     required this.paceMinPerKm,
+    this.elevationGainMeters = 0.0,
+    this.averageHeartRate = 0,
   });
 
   final String id;
@@ -12,6 +14,8 @@ class WorkoutHistory {
   final double distanceKm;
   final int timeSeconds;
   final double paceMinPerKm;
+  final double elevationGainMeters;
+  final int averageHeartRate;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -19,6 +23,8 @@ class WorkoutHistory {
         'distance_km': distanceKm,
         'time_seconds': timeSeconds,
         'pace_min_per_km': paceMinPerKm,
+        'elevation_gain_meters': elevationGainMeters,
+        'average_heart_rate': averageHeartRate,
       };
 
   factory WorkoutHistory.fromJson(Map<String, dynamic> json) {
@@ -27,12 +33,16 @@ class WorkoutHistory {
     final distanceKm = json['distance_km'];
     final timeSeconds = json['time_seconds'];
     final paceMinPerKm = json['pace_min_per_km'];
+    final elevationGainMeters = json['elevation_gain_meters'] ?? 0.0;
+    final averageHeartRate = json['average_heart_rate'] ?? 0;
 
     if (id is! String ||
         date is! String ||
         distanceKm is! num ||
         timeSeconds is! int ||
-        paceMinPerKm is! num) {
+        paceMinPerKm is! num ||
+        elevationGainMeters is! num ||
+        averageHeartRate is! int) {
       throw const FormatException('Workout history entry has invalid fields.');
     }
 
@@ -47,6 +57,8 @@ class WorkoutHistory {
       distanceKm: distanceKm.toDouble(),
       timeSeconds: timeSeconds,
       paceMinPerKm: paceMinPerKm.toDouble(),
+      elevationGainMeters: elevationGainMeters.toDouble(),
+      averageHeartRate: averageHeartRate,
     );
   }
 }
