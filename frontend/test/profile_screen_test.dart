@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:runcoach_ai/models/auth_user.dart';
 import 'package:runcoach_ai/screens/profile_screen.dart';
 import 'package:runcoach_ai/services/auth_service.dart';
+import 'package:runcoach_ai/services/workout_history_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -71,6 +72,7 @@ void main() {
           builder: (context, setState) => ProfileScreen(
             user: profileUser,
             authService: service,
+            workoutHistory: WorkoutHistoryService(storage: MemoryWorkoutStorage()),
             onUserUpdated: (user) {
               updatedUser = user;
               setState(() => profileUser = user);

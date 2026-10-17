@@ -245,7 +245,23 @@ class _ShoeCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${strings.mileage}: '
-                  '${shoe.totalKilometers.toStringAsFixed(1)} km',
+                  '${shoe.totalKilometers.toStringAsFixed(1)} / 700 km',
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(6),
+                  child: LinearProgressIndicator(
+                    value: (shoe.totalKilometers / 700.0).clamp(0.0, 1.0),
+                    backgroundColor: colors.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      shoe.totalKilometers > 700
+                          ? colors.error
+                          : shoe.totalKilometers > 500
+                              ? Colors.orange
+                              : colors.primary,
+                    ),
+                    minHeight: 6,
+                  ),
                 ),
                 if (needsReplacement) ...[
                   const SizedBox(height: 8),
