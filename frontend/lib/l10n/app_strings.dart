@@ -425,4 +425,69 @@ class AppStrings {
   String get heartRateZonesLoadFailed => isRussian
       ? 'Не удалось загрузить пульсовые зоны.'
       : 'Could not load heart rate zones.';
+
+  String get findFriend => isRussian ? 'Найти друга' : 'Find friend';
+  String get recentActivities =>
+      isRussian ? 'Недавние активности' : 'Recent activities';
+  String get noRecentActivities => isRussian
+      ? 'Пока нет сохранённых пробежек. Нажмите «Запись», чтобы начать первую тренировку!'
+      : 'No recorded runs yet. Tap Record to start your first run!';
+  String get toDashboard => isRussian ? 'На главную' : 'To Dashboard';
+  String get searchFriendPlaceholder =>
+      isRussian ? 'Поиск по @username' : 'Search @username';
+  String get sendFriendRequest =>
+      isRussian ? 'Отправить запрос' : 'Send request';
+  String get following => isRussian ? 'В друзьях' : 'Following';
+  String get follow => isRussian ? 'Подписаться' : 'Follow';
+  String get firstName => isRussian ? 'Имя' : 'First name';
+  String get lastName => isRussian ? 'Фамилия' : 'Last name';
+  String get email => isRussian ? 'Email' : 'Email';
+  String get invalidEmail =>
+      isRussian ? 'Введите корректный email.' : 'Enter a valid email address.';
+  String get invalidFirstName =>
+      isRussian ? 'Введите имя.' : 'Enter first name.';
+  String get invalidLastName =>
+      isRussian ? 'Введите фамилию.' : 'Enter last name.';
+  String get editProfile => isRussian ? 'Редактировать данные' : 'Edit profile';
+
+  // Record Run
+  String get recordRun => isRussian ? 'Запись пробежки' : 'Record Run';
+  String get recordRunSubtitle => isRussian
+      ? 'Запустите трекинг и отслеживайте темп и дистанцию в реальном времени.'
+      : 'Start tracking to monitor your pace and distance in real time.';
+  String get startRun => isRussian ? 'Начать' : 'Start Run';
+  String get pauseRun => isRussian ? 'Пауза' : 'Pause';
+  String get resumeRun => isRussian ? 'Продолжить' : 'Resume';
+  String get finishRun => isRussian ? 'Завершить' : 'Finish';
+  String get newRun => isRussian ? 'Новая пробежка' : 'New Run';
+  String get runSaved => isRussian ? '✅ Пробежка сохранена!' : '✅ Run saved!';
+  String get elapsed => isRussian ? 'Время' : 'Elapsed';
+  String get mapTracking => isRussian ? 'GPS трекинг' : 'GPS tracking';
+
+  // Social
+  String get friends => isRussian ? 'Друзья' : 'Friends';
+  String get friendActivity => isRussian ? 'Лента друзей' : 'Friend activity';
+  String get kudos => isRussian ? 'Лайк' : 'Kudos';
+  String get addFriend => isRussian ? 'Добавить друга' : 'Add friend';
+  String get searchFriendHint => isRussian ? 'Введите никнейм' : 'Enter username';
+  String get friendAdded => isRussian ? 'Друг добавлен!' : 'Friend added!';
+  String get friendAlreadyExists =>
+      isRussian ? 'Этот пользователь уже в списке.' : 'Already in your list.';
+
+  // Today's Plan
+  String get todayPlanTitle => isRussian ? 'План на сегодня' : "Today's Plan";
+  String get noTodayPlan => isRussian
+      ? 'Нет запланированной тренировки. Создайте план!'
+      : 'No workout scheduled. Create a plan!';
+
+  // Gear in Profile
+  String get yourGear => isRussian ? 'Ваша обувь' : 'Your Gear';
+  String get noShoesInProfile => isRussian
+      ? 'Добавьте кроссовки в разделе снаряжения.'
+      : 'Add shoes in the gear section.';
+  String get activeShoeBadge => isRussian ? 'Активные' : 'Active';
+  String get selectShoe => isRussian ? 'Выбрать' : 'Select';
+  String get saveShoe => isRussian ? 'Сохранить' : 'Save';
+  String get replaceShoeAlert => replaceShoes;
+  String get startingKilometers => startingMileage;
 }

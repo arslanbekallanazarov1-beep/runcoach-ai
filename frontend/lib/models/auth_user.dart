@@ -58,6 +58,32 @@ class AuthUser {
     );
   }
 
+  AuthUser copyWith({
+    String? id,
+    String? email,
+    String? firstName,
+    String? lastName,
+    String? goal,
+    String? experienceLevel,
+    double? weeklyMileageKm,
+    int? maxHr,
+    int? age,
+    List<String>? availableTrainingDays,
+  }) {
+    return AuthUser(
+      id: id ?? this.id,
+      email: email ?? this.email,
+      firstName: firstName ?? this.firstName,
+      lastName: lastName ?? this.lastName,
+      goal: goal ?? this.goal,
+      experienceLevel: experienceLevel ?? this.experienceLevel,
+      weeklyMileageKm: weeklyMileageKm ?? this.weeklyMileageKm,
+      maxHr: maxHr ?? this.maxHr,
+      age: age ?? this.age,
+      availableTrainingDays: availableTrainingDays ?? this.availableTrainingDays,
+    );
+  }
+
   Map<String, dynamic> toJson() => {
         'id': id,
         'email': email,

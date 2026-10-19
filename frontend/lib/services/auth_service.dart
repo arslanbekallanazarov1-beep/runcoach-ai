@@ -72,6 +72,7 @@ class AuthService {
       );
 
   Future<AuthUser> updateProfile({
+    String? email,
     String? firstName,
     String? lastName,
     String? goal,
@@ -124,7 +125,10 @@ class AuthService {
           decoded['user'] is! Map<String, dynamic>) {
         throw const FormatException('Expected an account object.');
       }
-      final user = AuthUser.fromJson(decoded['user'] as Map<String, dynamic>);
+      var user = AuthUser.fromJson(decoded['user'] as Map<String, dynamic>);
+      if (email != null && email.trim().isNotEmpty) {
+        user = user.copyWith(email: email.trim());
+      }
       await _saveSession(user, _accessToken ?? '');
       _user = user;
       return user;

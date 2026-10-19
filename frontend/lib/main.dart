@@ -7,13 +7,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'models/auth_user.dart';
 import 'screens/auth_screen.dart';
 import 'screens/dashboard_screen.dart';
-import 'screens/gear_tracker_screen.dart';
 import 'screens/profile_screen.dart';
+import 'screens/record_run_screen.dart';
 import 'screens/training_plan_screen.dart';
-import 'screens/workout_history_screen.dart';
 import 'screens/weather_screen.dart';
 import 'services/auth_service.dart';
 import 'services/coach_speech_service.dart';
+import 'services/friend_service.dart';
 import 'services/gear_tracker_service.dart';
 import 'services/run_analysis_service.dart';
 import 'services/workout_history_service.dart';
@@ -33,6 +33,7 @@ class RunCoachApp extends StatefulWidget {
     this.authService,
     this.initialUser,
     this.speechService,
+    this.friendService,
   });
 
   final RunAnalysisService? service;
@@ -41,6 +42,7 @@ class RunCoachApp extends StatefulWidget {
   final AuthService? authService;
   final AuthUser? initialUser;
   final CoachSpeechService? speechService;
+  final FriendService? friendService;
 
   @override
   State<RunCoachApp> createState() => _RunCoachAppState();
@@ -53,6 +55,7 @@ class _RunCoachAppState extends State<RunCoachApp> {
   late final WorkoutHistoryService _workoutHistory;
   late final AuthService _authService;
   late final CoachSpeechService _speechService;
+  late final FriendService _friendService;
   AuthUser? _user;
   bool _isRestoringSession = true;
   bool _sessionRestoreFailed = false;
@@ -67,6 +70,7 @@ class _RunCoachAppState extends State<RunCoachApp> {
     _workoutHistory = widget.workoutHistory ?? WorkoutHistoryService();
     _authService = widget.authService ?? AuthService();
     _speechService = widget.speechService ?? FlutterCoachSpeechService();
+    _friendService = widget.friendService ?? FriendService();
     _user = widget.initialUser;
     _isRestoringSession = widget.initialUser == null;
     unawaited(_gearTracker.load());
@@ -102,6 +106,7 @@ class _RunCoachAppState extends State<RunCoachApp> {
   void dispose() {
     _gearTracker.dispose();
     _workoutHistory.dispose();
+    _friendService.dispose();
     _authService.close();
     super.dispose();
   }
@@ -185,6 +190,7 @@ class _RunCoachAppState extends State<RunCoachApp> {
                   service: widget.service,
                   gearTracker: _gearTracker,
                   workoutHistory: _workoutHistory,
+                  friendService: _friendService,
                   authService: _authService,
                   speechService: _speechService,
                   user: _user!,
@@ -234,6 +240,7 @@ class _RunCoachHome extends StatefulWidget {
     required this.onLocaleChanged,
     required this.gearTracker,
     required this.workoutHistory,
+    required this.friendService,
     required this.authService,
     required this.speechService,
     required this.user,
@@ -248,6 +255,7 @@ class _RunCoachHome extends StatefulWidget {
   final RunAnalysisService? service;
   final GearTrackerService gearTracker;
   final WorkoutHistoryService workoutHistory;
+  final FriendService friendService;
   final AuthService authService;
   final CoachSpeechService speechService;
   final AuthUser user;
@@ -262,7 +270,6 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
   int _selectedIndex = 0;
   late final RunAnalysisService _historyRunService;
   late final bool _ownsHistoryRunService;
-  final _workoutHistoryKey = GlobalKey<WorkoutHistoryScreenState>();
 
   @override
   void initState() {
@@ -298,6 +305,10 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
     );
   }
 
+  void _openRecordRun(BuildContext context) {
+    setState(() => _selectedIndex = 2);
+  }
+
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
@@ -308,21 +319,21 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
           DashboardScreen(
             languageCode: widget.languageCode,
             workoutHistory: widget.workoutHistory,
+            friendService: widget.friendService,
             user: widget.user,
+            onRecordRun: () => _openRecordRun(context),
           ),
           TrainingPlanScreen(
             languageCode: widget.languageCode,
             tokenProvider: () async => widget.authService.accessToken,
           ),
-          WorkoutHistoryScreen(
-            key: _workoutHistoryKey,
-            languageCode: widget.languageCode,
-            service: widget.workoutHistory,
+          RecordRunScreen(
+            workoutHistory: widget.workoutHistory,
+            onFinishedHome: () => setState(() => _selectedIndex = 0),
           ),
-          GearTrackerScreen(gearTracker: widget.gearTracker),
           WeatherScreen(
             languageCode: widget.languageCode,
-            isActive: _selectedIndex == 4,
+            isActive: _selectedIndex == 3,
             tokenProvider: () async => widget.authService.accessToken,
           ),
           ProfileScreen(
@@ -334,17 +345,10 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             onThemeModeChanged: widget.onThemeModeChanged,
             onLogout: () => _showLogoutConfirmation(context),
             workoutHistory: widget.workoutHistory,
+            gearTracker: widget.gearTracker,
           ),
         ],
       ),
-      floatingActionButton: _selectedIndex == 2
-          ? FloatingActionButton(
-              key: const ValueKey('add-workout-fab'),
-              tooltip: strings.addWorkout,
-              onPressed: () => _workoutHistoryKey.currentState?.showAddWorkoutDialog(),
-              child: const Icon(Icons.add),
-            )
-          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) {
@@ -362,14 +366,20 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             label: strings.trainingPlan,
           ),
           NavigationDestination(
-            key: const ValueKey('tab-history'),
-            icon: const Icon(Icons.history_rounded),
-            label: strings.recentRuns,
-          ),
-          NavigationDestination(
-            key: const ValueKey('tab-shoes'),
-            icon: const Icon(Icons.directions_run_rounded),
-            label: strings.shoesNav,
+            key: const ValueKey('tab-record'),
+            icon: Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.fiber_manual_record,
+                color: Colors.white,
+                size: 18,
+              ),
+            ),
+            label: strings.recordRun,
           ),
           NavigationDestination(
             key: const ValueKey('tab-weather'),

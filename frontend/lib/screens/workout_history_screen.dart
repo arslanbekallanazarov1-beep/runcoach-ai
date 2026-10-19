@@ -126,7 +126,7 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
           final meters = double.tryParse(distMatch.group(1) ?? '') ?? 5000.0;
           distanceKm = meters / 1000.0;
         } else {
-          final ptCount = '<\s*trkpt'.allMatches(fileString).length;
+          final ptCount = RegExp(r'<\s*trkpt').allMatches(fileString).length;
           if (ptCount > 0) {
             distanceKm = (ptCount * 0.012).clamp(1.0, 42.2);
           }
@@ -478,7 +478,7 @@ class _WorkoutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
-    final stravaOrange = const Color(0xFFFC4C02);
+    const stravaOrange = Color(0xFFFC4C02);
 
     return Container(
       decoration: BoxDecoration(
@@ -503,7 +503,7 @@ class _WorkoutCard extends StatelessWidget {
                           color: stravaOrange.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.map_rounded, color: stravaOrange, size: 20),
+                        child: const Icon(Icons.map_rounded, color: stravaOrange, size: 20),
                       ),
                       const SizedBox(width: 10),
                       Expanded(

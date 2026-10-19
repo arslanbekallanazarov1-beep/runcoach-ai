@@ -191,7 +191,7 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _PlanHeader(),
+                  const _PlanHeader(),
                   const SizedBox(height: 24),
                   if (_isLoadingSavedPlan) ...[
                     const LinearProgressIndicator(),

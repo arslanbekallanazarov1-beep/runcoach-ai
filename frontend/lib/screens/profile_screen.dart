@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/auth_user.dart';
+import '../models/running_shoes.dart';
 import '../services/auth_service.dart';
+import '../services/gear_tracker_service.dart';
 import '../services/workout_history_service.dart';
 import '../widgets/app_surface_card.dart';
 import '../widgets/heart_rate_zones_display.dart';
@@ -19,6 +21,7 @@ class ProfileScreen extends StatefulWidget {
     required this.onThemeModeChanged,
     required this.onLogout,
     required this.workoutHistory,
+    this.gearTracker,
     super.key,
   });
 
@@ -30,6 +33,7 @@ class ProfileScreen extends StatefulWidget {
   final ValueChanged<bool> onThemeModeChanged;
   final Future<void> Function() onLogout;
   final WorkoutHistoryService workoutHistory;
+  final GearTrackerService? gearTracker;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -40,6 +44,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _isSaving = false;
   bool _isLoadingZones = false;
   final _formKey = GlobalKey<FormState>();
+  late final TextEditingController _firstNameController;
+  late final TextEditingController _lastNameController;
+  late final TextEditingController _emailController;
   late final TextEditingController _maxHrController;
   late final TextEditingController _ageController;
   Map<String, Map<String, int>>? _zones;
@@ -48,6 +55,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
+    _firstNameController = TextEditingController(text: widget.user.firstName);
+    _lastNameController = TextEditingController(text: widget.user.lastName);
+    _emailController = TextEditingController(text: widget.user.email);
     _maxHrController = TextEditingController(
       text: widget.user.maxHr?.toString() ?? '',
     );
@@ -60,6 +70,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void didUpdateWidget(covariant ProfileScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.user.firstName != widget.user.firstName) {
+      _firstNameController.text = widget.user.firstName;
+    }
+    if (oldWidget.user.lastName != widget.user.lastName) {
+      _lastNameController.text = widget.user.lastName;
+    }
+    if (oldWidget.user.email != widget.user.email) {
+      _emailController.text = widget.user.email;
+    }
     if (oldWidget.user.maxHr != widget.user.maxHr ||
         oldWidget.user.age != widget.user.age) {
       _maxHrController.text = widget.user.maxHr?.toString() ?? '';
@@ -70,6 +89,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    _firstNameController.dispose();
+    _lastNameController.dispose();
+    _emailController.dispose();
     _maxHrController.dispose();
     _ageController.dispose();
     super.dispose();
@@ -105,6 +127,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  String? _validateFirstName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return AppStrings.of(context).invalidFirstName;
+    return null;
+  }
+
+  String? _validateLastName(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty) return AppStrings.of(context).invalidLastName;
+    return null;
+  }
+
+  String? _validateEmail(String? value) {
+    final trimmed = value?.trim() ?? '';
+    if (trimmed.isEmpty || !trimmed.contains('@') || !trimmed.contains('.')) {
+      return AppStrings.of(context).invalidEmail;
+    }
+    return null;
+  }
+
   String? _validateMaxHr(String? value) {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) return null;
@@ -127,11 +169,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
+    final firstName = _firstNameController.text.trim();
+    final lastName = _lastNameController.text.trim();
+    final email = _emailController.text.trim();
     final maxHrText = _maxHrController.text.trim();
     final ageText = _ageController.text.trim();
+
+    final firstNameChanged = firstName != widget.user.firstName;
+    final lastNameChanged = lastName != widget.user.lastName;
+    final emailChanged = email != widget.user.email;
+
     setState(() => _isSaving = true);
     try {
       final user = await widget.authService.updateProfile(
+        firstName: firstNameChanged ? firstName : null,
+        lastName: lastNameChanged ? lastName : null,
+        email: emailChanged ? email : null,
         maxHr: maxHrText.isEmpty ? null : int.parse(maxHrText),
         clearMaxHr: maxHrText.isEmpty && widget.user.maxHr != null,
         age: ageText.isEmpty ? null : int.parse(ageText),
@@ -208,8 +261,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           const SizedBox(height: 20),
                           _HeartRateProfileSection(
                             formKey: _formKey,
+                            firstNameController: _firstNameController,
+                            lastNameController: _lastNameController,
+                            emailController: _emailController,
                             maxHrController: _maxHrController,
                             ageController: _ageController,
+                            validateFirstName: _validateFirstName,
+                            validateLastName: _validateLastName,
+                            validateEmail: _validateEmail,
                             validateMaxHr: _validateMaxHr,
                             validateAge: _validateAge,
                             isSaving: _isSaving,
@@ -220,6 +279,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             age: widget.user.age,
                             onSave: _saveProfile,
                           ),
+                          if (widget.gearTracker != null) ...[
+                            const SizedBox(height: 20),
+                            _ProfileGearSection(gearTracker: widget.gearTracker!),
+                          ],
+
                           const SizedBox(height: 20),
                           SizedBox(
                             width: double.infinity,
@@ -256,8 +320,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
 class _HeartRateProfileSection extends StatelessWidget {
   const _HeartRateProfileSection({
     required this.formKey,
+    required this.firstNameController,
+    required this.lastNameController,
+    required this.emailController,
     required this.maxHrController,
     required this.ageController,
+    required this.validateFirstName,
+    required this.validateLastName,
+    required this.validateEmail,
     required this.validateMaxHr,
     required this.validateAge,
     required this.isSaving,
@@ -270,8 +340,14 @@ class _HeartRateProfileSection extends StatelessWidget {
   });
 
   final GlobalKey<FormState> formKey;
+  final TextEditingController firstNameController;
+  final TextEditingController lastNameController;
+  final TextEditingController emailController;
   final TextEditingController maxHrController;
   final TextEditingController ageController;
+  final FormFieldValidator<String> validateFirstName;
+  final FormFieldValidator<String> validateLastName;
+  final FormFieldValidator<String> validateEmail;
   final FormFieldValidator<String> validateMaxHr;
   final FormFieldValidator<String> validateAge;
   final bool isSaving;
@@ -290,6 +366,37 @@ class _HeartRateProfileSection extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          TextFormField(
+            key: const ValueKey('profile-first-name'),
+            controller: firstNameController,
+            decoration: InputDecoration(
+              labelText: strings.firstName,
+              prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
+            ),
+            validator: validateFirstName,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const ValueKey('profile-last-name'),
+            controller: lastNameController,
+            decoration: InputDecoration(
+              labelText: strings.lastName,
+              prefixIcon: const Icon(Icons.person_outline_rounded, size: 20),
+            ),
+            validator: validateLastName,
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            key: const ValueKey('profile-email'),
+            controller: emailController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: InputDecoration(
+              labelText: strings.email,
+              prefixIcon: const Icon(Icons.email_outlined, size: 20),
+            ),
+            validator: validateEmail,
+          ),
+          const SizedBox(height: 12),
           TextFormField(
             key: const ValueKey('profile-max-hr'),
             controller: maxHrController,
@@ -565,3 +672,193 @@ class _InfoCard extends StatelessWidget {
     );
   }
 }
+
+
+class _ProfileGearSection extends StatelessWidget {
+  const _ProfileGearSection({required this.gearTracker});
+
+  final GearTrackerService gearTracker;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final cs = Theme.of(context).colorScheme;
+
+    return AnimatedBuilder(
+      animation: gearTracker,
+      builder: (context, _) {
+        final shoes = gearTracker.shoes;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.directions_run_rounded, size: 20, color: cs.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    strings.yourGear,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                TextButton.icon(
+                  onPressed: () => _showAddShoeDialog(context, strings),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(strings.addShoe),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (shoes.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                  strings.noShoesInProfile,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: cs.onSurfaceVariant),
+                ),
+              )
+            else
+              ...shoes.map((shoe) => _ShoeCard(shoe: shoe, tracker: gearTracker)),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showAddShoeDialog(BuildContext context, AppStrings strings) {
+    final nameCtrl = TextEditingController();
+    final kmCtrl = TextEditingController(text: '0');
+
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(strings.addShoe),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: InputDecoration(labelText: strings.shoeName),
+              autofocus: true,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: kmCtrl,
+              decoration: InputDecoration(labelText: strings.startingKilometers),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(strings.cancel)),
+          FilledButton(
+            onPressed: () {
+              final name = nameCtrl.text.trim();
+              final km = double.tryParse(kmCtrl.text.replaceAll(',', '.')) ?? 0.0;
+              if (name.isNotEmpty) {
+                gearTracker.addShoe(name: name, startingKilometers: km);
+              }
+              Navigator.pop(ctx);
+            },
+            child: Text(strings.saveShoe),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ShoeCard extends StatelessWidget {
+  const _ShoeCard({required this.shoe, required this.tracker});
+
+  final RunningShoes shoe;
+  final GearTrackerService tracker;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final cs = Theme.of(context).colorScheme;
+    final isSelected = shoe.id == tracker.selectedShoeId;
+    final progress = (shoe.totalKilometers / 700.0).clamp(0.0, 1.0);
+    final needsReplacement = shoe.totalKilometers >= 700;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(12),
+        border: isSelected ? Border.all(color: cs.primary, width: 1.5) : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  shoe.name,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+              ),
+              if (isSelected)
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: cs.primaryContainer,
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    strings.activeShoeBadge,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: cs.onPrimaryContainer,
+                    ),
+                  ),
+                )
+              else
+                TextButton(
+                  onPressed: () => tracker.selectShoe(shoe.id),
+                  child: Text(strings.selectShoe),
+                ),
+              IconButton(
+                key: ValueKey('delete-shoe-${shoe.id}'),
+                icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                onPressed: () => tracker.removeShoe(shoe.id),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              backgroundColor: cs.surfaceContainerHighest,
+              valueColor: AlwaysStoppedAnimation<Color>(
+                needsReplacement ? Colors.red : progress > 0.7 ? Colors.orange : cs.primary,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '${shoe.totalKilometers.toStringAsFixed(1)} / 700 km',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+              ),
+              if (needsReplacement)
+                Text(
+                  strings.replaceShoeAlert,
+                  style: const TextStyle(fontSize: 11, color: Colors.red, fontWeight: FontWeight.w600),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
