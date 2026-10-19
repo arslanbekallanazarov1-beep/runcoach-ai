@@ -7,8 +7,8 @@ import 'package:runcoach_ai/models/auth_user.dart';
 import 'package:runcoach_ai/screens/dashboard_screen.dart';
 import 'package:runcoach_ai/screens/profile_screen.dart';
 import 'package:runcoach_ai/screens/record_run_screen.dart';
-import 'package:runcoach_ai/screens/training_plan_screen.dart';
-import 'package:runcoach_ai/screens/weather_screen.dart';
+import 'package:runcoach_ai/screens/maps_screen.dart';
+import 'package:runcoach_ai/screens/challenges_screen.dart';
 import 'package:runcoach_ai/services/gear_tracker_service.dart';
 import 'package:runcoach_ai/services/run_analysis_service.dart';
 import 'package:runcoach_ai/services/workout_history_service.dart';
@@ -46,9 +46,9 @@ void main() {
 
     final expectedScreens = <String, Type>{
       'tab-dashboard': DashboardScreen,
-      'tab-plan': TrainingPlanScreen,
+      'tab-maps': MapsScreen,
       'tab-record': RecordRunScreen,
-      'tab-weather': WeatherScreen,
+      'tab-groups': ChallengesScreen,
       'tab-profile': ProfileScreen,
     };
     expect(find.byKey(const ValueKey('tab-training')), findsNothing);

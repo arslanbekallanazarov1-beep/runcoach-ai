@@ -9,8 +9,8 @@ import 'screens/auth_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/record_run_screen.dart';
-import 'screens/training_plan_screen.dart';
-import 'screens/weather_screen.dart';
+import 'screens/maps_screen.dart';
+import 'screens/challenges_screen.dart';
 import 'services/auth_service.dart';
 import 'services/coach_speech_service.dart';
 import 'services/friend_service.dart';
@@ -312,6 +312,7 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
+    final isRu = strings.isRussian;
     return Scaffold(
       body: IndexedStack(
         index: _selectedIndex,
@@ -323,19 +324,14 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             user: widget.user,
             onRecordRun: () => _openRecordRun(context),
           ),
-          TrainingPlanScreen(
-            languageCode: widget.languageCode,
-            tokenProvider: () async => widget.authService.accessToken,
+          MapsScreen(
+            workoutHistory: widget.workoutHistory,
           ),
           RecordRunScreen(
             workoutHistory: widget.workoutHistory,
             onFinishedHome: () => setState(() => _selectedIndex = 0),
           ),
-          WeatherScreen(
-            languageCode: widget.languageCode,
-            isActive: _selectedIndex == 3,
-            tokenProvider: () async => widget.authService.accessToken,
-          ),
+          const ChallengesScreen(),
           ProfileScreen(
             user: widget.user,
             authService: widget.authService,
@@ -357,13 +353,15 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
         destinations: [
           NavigationDestination(
             key: const ValueKey('tab-dashboard'),
-            icon: const Icon(Icons.home_rounded),
-            label: strings.dashboard,
+            icon: const Icon(Icons.home_outlined),
+            selectedIcon: const Icon(Icons.home_rounded),
+            label: isRu ? 'Главная' : 'Home',
           ),
           NavigationDestination(
-            key: const ValueKey('tab-plan'),
-            icon: const Icon(Icons.calendar_month_rounded),
-            label: strings.trainingPlan,
+            key: const ValueKey('tab-maps'),
+            icon: const Icon(Icons.map_outlined),
+            selectedIcon: const Icon(Icons.map_rounded),
+            label: isRu ? 'Карты' : 'Maps',
           ),
           NavigationDestination(
             key: const ValueKey('tab-record'),
@@ -379,17 +377,19 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
                 size: 18,
               ),
             ),
-            label: strings.recordRun,
+            label: isRu ? 'Запись' : 'Record',
           ),
           NavigationDestination(
-            key: const ValueKey('tab-weather'),
-            icon: const Icon(Icons.cloud_outlined),
-            label: strings.weatherNav,
+            key: const ValueKey('tab-groups'),
+            icon: const Icon(Icons.groups_outlined),
+            selectedIcon: const Icon(Icons.groups_rounded),
+            label: isRu ? 'Группы' : 'Groups',
           ),
           NavigationDestination(
             key: const ValueKey('tab-profile'),
-            icon: const Icon(Icons.people_outlined),
-            label: strings.profile,
+            icon: const Icon(Icons.person_outline_rounded),
+            selectedIcon: const Icon(Icons.person_rounded),
+            label: isRu ? 'Вы' : 'You',
           ),
         ],
       ),
