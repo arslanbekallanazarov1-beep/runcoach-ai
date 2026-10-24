@@ -254,4 +254,4 @@ For questions and issues:
 - Review error messages
 
 ## License
-MIT License
+MIT License- PBKDF2 iteration count (310,000) is below the current OWASP recommendation (600,000 for HMAC-SHA256); increase before production.
