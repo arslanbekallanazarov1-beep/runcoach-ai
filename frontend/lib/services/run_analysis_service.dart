@@ -9,6 +9,7 @@ import '../models/run_history_item.dart';
 enum RunAnalysisError {
   connection,
   analyzeHttp,
+  rateLimitExceeded,
   historyConnection,
   historyHttp,
   deleteConnection,
@@ -124,6 +125,12 @@ class RunAnalysisService {
       );
     }
 
+    if (response.statusCode == 429) {
+      throw RunAnalysisException(
+        RunAnalysisError.rateLimitExceeded,
+        statusCode: response.statusCode,
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw RunAnalysisException(
         RunAnalysisError.analyzeHttp,
@@ -165,6 +172,12 @@ class RunAnalysisService {
       );
     }
 
+    if (response.statusCode == 429) {
+      throw RunAnalysisException(
+        RunAnalysisError.rateLimitExceeded,
+        statusCode: response.statusCode,
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw RunAnalysisException(
         RunAnalysisError.historyHttp,
@@ -207,6 +220,12 @@ class RunAnalysisService {
       );
     }
 
+    if (response.statusCode == 429) {
+      throw RunAnalysisException(
+        RunAnalysisError.rateLimitExceeded,
+        statusCode: response.statusCode,
+      );
+    }
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw RunAnalysisException(
         RunAnalysisError.deleteHttp,
@@ -243,6 +262,8 @@ class RunAnalysisException implements Exception {
         RunAnalysisError.analyzeHttp =>
           'The server could not analyze this run (HTTP ${statusCode ?? 0}). '
               'Check the run details and try again.',
+        RunAnalysisError.rateLimitExceeded =>
+          'Daily AI run analysis limit reached (10 per day). Please try again tomorrow.',
         RunAnalysisError.historyConnection =>
           'Could not load recent runs. Check that the RunCoach server is running.',
         RunAnalysisError.historyHttp =>

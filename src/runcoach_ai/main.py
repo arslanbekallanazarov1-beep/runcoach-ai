@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import httpx
 from pydantic import AliasChoices, BaseModel, Field, field_validator
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,6 +32,12 @@ from .auth_service import (
 from .database import Base, SessionLocal, add_missing_run_columns, engine
 from .models import Run, RunAnalysis, TrainingPlanEntity, TrainingPlanWorkout, User
 from .heart_rate import calculate_heart_rate_zones
+from .llm_quota import (
+    DAILY_ANALYZE_LIMIT,
+    DAILY_PLAN_LIMIT,
+    DAILY_WEATHER_LIMIT,
+    llm_quota,
+)
 from .login_limiter import login_limiter
 from .rule_engine import RunInput, analyze_run_metrics
 from .weather_service import fetch_weather
@@ -268,6 +274,21 @@ async def analyze_run(
     session: AsyncSession = Depends(get_session),
     user: User = Depends(get_current_user),
 ) -> dict[str, object]:
+    today_runs = await session.scalar(
+        select(func.count(Run.id)).where(
+            Run.user_id == user.id,
+            Run.date >= llm_quota.utc_day_start(),
+        )
+    ) or 0
+    retry_after = llm_quota.check_and_consume(
+        str(user.id), "analyze_run", DAILY_ANALYZE_LIMIT, db_count=int(today_runs)
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="run_analysis_rate_limit_exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
     engine_result = analyze_run_metrics(data, max_hr=user.max_hr or 195)
     run_data = data.model_dump(exclude_none=True)
     profile_context = _profile_payload(user)
@@ -338,8 +359,27 @@ async def analyze_run(
 async def generate_plan_legacy(
     data: TrainingPlanRequest,
     lang: Literal["en", "ru"] | None = Query(default=None),
+    session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(get_current_user),
 ) -> TrainingPlan:
+    today_plans = await session.scalar(
+        select(func.count(TrainingPlanEntity.id)).where(
+            TrainingPlanEntity.user_id == _current_user.id,
+            TrainingPlanEntity.created_at >= llm_quota.utc_day_start(),
+        )
+    ) or 0
+    retry_after = llm_quota.check_and_consume(
+        str(_current_user.id),
+        "training_plan",
+        DAILY_PLAN_LIMIT,
+        db_count=int(today_plans),
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="plan_rate_limit_exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
     try:
         return await generate_training_plan(
             goal=data.goal,
@@ -465,6 +505,21 @@ async def create_training_plan(
 
     Any existing active plan is replaced with the new one.
     """
+    today_plans = await session.scalar(
+        select(func.count(TrainingPlanEntity.id)).where(
+            TrainingPlanEntity.user_id == user.id,
+            TrainingPlanEntity.created_at >= llm_quota.utc_day_start(),
+        )
+    ) or 0
+    retry_after = llm_quota.check_and_consume(
+        str(user.id), "training_plan", DAILY_PLAN_LIMIT, db_count=int(today_plans)
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="plan_rate_limit_exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
     try:
         ai_plan = await generate_training_plan(
             goal=data.goal,
@@ -748,6 +803,15 @@ async def current_weather(
     data: WeatherRequest,
     _current_user: User = Depends(get_current_user),
 ) -> dict[str, object]:
+    retry_after = llm_quota.check_and_consume(
+        str(_current_user.id), "weather", DAILY_WEATHER_LIMIT
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="weather_rate_limit_exceeded",
+            headers={"Retry-After": str(retry_after)},
+        )
     try:
         weather = await fetch_weather(data.latitude, data.longitude, data.language)
         advice = await generate_clothing_advice(weather["current"], data.language)

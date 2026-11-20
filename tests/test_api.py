@@ -10,6 +10,7 @@ from runcoach_ai.rule_engine import RuleEngineResult
 from runcoach_ai.main import get_session
 from runcoach_ai.auth_service import create_access_token
 from runcoach_ai.models import User
+from runcoach_ai.llm_quota import llm_quota
 from runcoach_ai.login_limiter import LoginRateLimiter, login_limiter
 
 
@@ -54,6 +55,7 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
 
         app.dependency_overrides[get_session] = override_session
         login_limiter.reset()
+        llm_quota.reset()
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
@@ -646,6 +648,84 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await session.scalars(select(RunAnalysis))).all(), [])
             self.assertEqual((await session.scalars(select(TrainingPlanEntity))).all(), [])
             self.assertEqual((await session.scalars(select(TrainingPlanWorkout))).all(), [])
+
+    async def test_daily_llm_limits_enforce_3_plans_10_runs_10_weather(self) -> None:
+        # 3 training plans/day allowed, 4th -> 429
+        for i in range(3):
+            res = await self._create_plan(self._plan(f"Plan {i}"))
+            self.assertEqual(res.status_code, 200)
+        fourth_plan = await self._create_plan(self._plan("Plan 4"))
+        self.assertEqual(fourth_plan.status_code, 429)
+        self.assertEqual(fourth_plan.json()["detail"], "plan_rate_limit_exceeded")
+        self.assertIn("Retry-After", fourth_plan.headers)
+
+        # 10 run analyses/day allowed, 11th -> 429 (also verified via DB count after memory reset)
+        with patch(
+            "runcoach_ai.main.generate_coach_feedback",
+            new_callable=AsyncMock,
+            return_value="Nice run.",
+        ):
+            for _ in range(10):
+                res = await self.client.post(
+                    "/api/v1/analyze_run",
+                    json={"distance_km": 5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+                )
+                self.assertEqual(res.status_code, 200)
+            llm_quota.reset()  # DB alone still has 10 runs today -> still blocked
+            eleventh_run = await self.client.post(
+                "/api/v1/analyze_run",
+                json={"distance_km": 5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            )
+        self.assertEqual(eleventh_run.status_code, 429)
+        self.assertEqual(eleventh_run.json()["detail"], "run_analysis_rate_limit_exceeded")
+        self.assertIn("Retry-After", eleventh_run.headers)
+
+        # 10 weather requests/day allowed, 11th -> 429
+        fake_weather = {
+            "location": {"latitude": 43.2, "longitude": 76.9},
+            "current": {
+                "temperature_c": 12.0,
+                "feels_like_c": 11.0,
+                "relative_humidity": 55,
+                "precipitation_mm": 0.0,
+                "wind_speed_kmh": 7.0,
+                "weather_code": 1,
+                "description": "Clear",
+            },
+            "forecast": {
+                "date": "2026-11-20",
+                "temperature_min_c": 8.0,
+                "temperature_max_c": 15.0,
+                "precipitation_probability": 10,
+                "weather_code": 1,
+                "description": "Clear",
+            },
+        }
+        with (
+            patch(
+                "runcoach_ai.main.fetch_weather",
+                new_callable=AsyncMock,
+                return_value=fake_weather,
+            ),
+            patch(
+                "runcoach_ai.main.generate_clothing_advice",
+                new_callable=AsyncMock,
+                return_value="Wear a light jacket.",
+            ),
+        ):
+            for _ in range(10):
+                res = await self.client.post(
+                    "/api/v1/weather",
+                    json={"latitude": 43.2, "longitude": 76.9, "language": "en"},
+                )
+                self.assertEqual(res.status_code, 200)
+            eleventh_weather = await self.client.post(
+                "/api/v1/weather",
+                json={"latitude": 43.2, "longitude": 76.9, "language": "en"},
+            )
+        self.assertEqual(eleventh_weather.status_code, 429)
+        self.assertEqual(eleventh_weather.json()["detail"], "weather_rate_limit_exceeded")
+        self.assertIn("Retry-After", eleventh_weather.headers)
 
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(

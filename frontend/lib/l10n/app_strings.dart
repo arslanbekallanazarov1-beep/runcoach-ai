@@ -155,8 +155,14 @@ class AppStrings {
       ? 'Сервис планов временно недоступен. Попробуйте позже.'
       : 'The plan service is temporarily unavailable. Please try again later.';
   String get planRateLimitExceeded => isRussian
-      ? 'Исчерпан лимит запросов к AI-сервису. Подождите несколько минут и попробуйте снова.'
-      : 'AI service request limit reached. Please wait a few minutes and try again.';
+      ? 'Достигнут дневной лимит генерации планов (3 в сутки). Попробуйте снова завтра.'
+      : 'Daily training plan limit reached (3 per day). Please try again tomorrow.';
+  String get runAnalysisRateLimitExceeded => isRussian
+      ? 'Достигнут дневной лимит AI-анализа пробежек (10 в сутки). Попробуйте снова завтра.'
+      : 'Daily AI run analysis limit reached (10 per day). Please try again tomorrow.';
+  String get weatherRateLimitExceeded => isRussian
+      ? 'Достигнут дневной лимит запросов погоды (10 в сутки). Попробуйте снова завтра.'
+      : 'Daily weather request limit reached (10 per day). Please try again tomorrow.';
   String get planInvalidResponse => isRussian
       ? 'Сервис планов вернул некорректный план. Попробуйте ещё раз.'
       : 'The plan service returned an invalid plan. Please try again.';

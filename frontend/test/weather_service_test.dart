@@ -83,4 +83,32 @@ void main() {
     );
     service.close();
   });
+
+  test('surfaces HTTP 429 rate-limit status on weather endpoint', () async {
+    final service = WeatherService(
+      client: MockClient(
+        (_) async => http.Response(
+          '{"detail":"weather_rate_limit_exceeded"}',
+          429,
+        ),
+      ),
+      baseUrl: 'http://localhost:8000',
+    );
+
+    await expectLater(
+      service.fetchWeather(
+        latitude: 43.2,
+        longitude: 76.9,
+        language: 'ru',
+      ),
+      throwsA(
+        isA<WeatherServiceException>().having(
+          (error) => error.statusCode,
+          'statusCode',
+          429,
+        ),
+      ),
+    );
+    service.close();
+  });
 }

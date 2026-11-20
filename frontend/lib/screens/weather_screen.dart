@@ -174,9 +174,12 @@ class _WeatherScreenState extends State<WeatherScreen> {
         language: widget.languageCode,
       );
       if (mounted) setState(() => _report = report);
-    } on WeatherServiceException {
+    } on WeatherServiceException catch (error) {
       if (mounted) {
-        setState(() => _error = AppStrings.of(context).weatherLoadFailed);
+        final strings = AppStrings.of(context);
+        setState(() => _error = error.statusCode == 429
+            ? strings.weatherRateLimitExceeded
+            : strings.weatherLoadFailed);
       }
     } finally {
       if (mounted) setState(() => _isLoading = false);

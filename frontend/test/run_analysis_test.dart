@@ -256,5 +256,35 @@ void main() {
       );
       client.close();
     });
+
+    test('maps HTTP 429 to RunAnalysisError.rateLimitExceeded', () async {
+      final client = MockClient(
+        (_) async => http.Response(
+          '{"detail":"run_analysis_rate_limit_exceeded"}',
+          429,
+          headers: {'retry-after': '3600'},
+        ),
+      );
+      final service = RunAnalysisService(
+        client: client,
+        baseUrl: 'http://localhost:8000',
+      );
+
+      await expectLater(
+        service.analyzeRun(
+          distanceKm: 5,
+          timeSeconds: 1800,
+          averageHeartRate: 140,
+          rpe: 5,
+          language: 'en',
+        ),
+        throwsA(
+          isA<RunAnalysisException>()
+              .having((e) => e.code, 'code', RunAnalysisError.rateLimitExceeded)
+              .having((e) => e.statusCode, 'statusCode', 429),
+        ),
+      );
+      client.close();
+    });
   });
 }

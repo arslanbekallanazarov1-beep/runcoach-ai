@@ -237,6 +237,8 @@ class _AnalyzeRunScreenState extends State<AnalyzeRunScreen> {
       RunAnalysisError.connection => strings.runCoachServerUnavailable,
       RunAnalysisError.analyzeHttp =>
         strings.serverAnalyzeFailed.replaceAll('{status}', status),
+      RunAnalysisError.rateLimitExceeded =>
+        strings.runAnalysisRateLimitExceeded,
       RunAnalysisError.historyConnection => strings.historyServerUnavailable,
       RunAnalysisError.historyHttp =>
         strings.serverHistoryFailed.replaceAll('{status}', status),
