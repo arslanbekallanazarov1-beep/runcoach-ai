@@ -1,25 +1,75 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/auth_user.dart';
 import 'run_analysis_service.dart';
 
+abstract class AuthTokenStorage {
+  Future<String?> read();
+  Future<void> write(String token);
+  Future<void> delete();
+}
+
+/// Stores the access token in platform secure storage (Android Keystore / iOS
+/// Keychain). On web, browser storage cannot provide hardware-backed secrecy
+/// against XSS or local profile access; see docs/AI_STATE.md.
+class SecureAuthTokenStorage implements AuthTokenStorage {
+  SecureAuthTokenStorage({FlutterSecureStorage? storage})
+      : _storage = storage ?? const FlutterSecureStorage();
+
+  static const _key = 'runcoach.auth.token';
+
+  final FlutterSecureStorage _storage;
+
+  @override
+  Future<String?> read() => _storage.read(key: _key);
+
+  @override
+  Future<void> write(String token) => _storage.write(key: _key, value: token);
+
+  @override
+  Future<void> delete() => _storage.delete(key: _key);
+}
+
+class MemoryAuthTokenStorage implements AuthTokenStorage {
+  MemoryAuthTokenStorage([this._token]);
+
+  String? _token;
+
+  @override
+  Future<String?> read() async => _token;
+
+  @override
+  Future<void> write(String token) async {
+    _token = token;
+  }
+
+  @override
+  Future<void> delete() async {
+    _token = null;
+  }
+}
+
 class AuthService {
   AuthService({
     http.Client? client,
     String? baseUrl,
+    AuthTokenStorage? tokenStorage,
   })  : _client = client ?? http.Client(),
         _baseUrl = RunAnalysisService.normalizeBaseUrl(
           baseUrl ?? RunAnalysisService.baseUrl,
-        );
+        ),
+        _tokenStorage = tokenStorage ?? SecureAuthTokenStorage();
 
-  static const _tokenKey = 'runcoach.auth.token';
+  static const _legacyTokenKey = 'runcoach.auth.token';
   static const _userKey = 'runcoach.auth.user';
 
   final http.Client _client;
   final String _baseUrl;
+  final AuthTokenStorage _tokenStorage;
 
   AuthUser? _user;
   String? _accessToken;
@@ -31,7 +81,15 @@ class AuthService {
 
   Future<AuthUser?> restoreSession() async {
     final preferences = await SharedPreferences.getInstance();
-    final token = preferences.getString(_tokenKey);
+    var token = await _tokenStorage.read();
+    if (token == null) {
+      final legacyToken = preferences.getString(_legacyTokenKey);
+      if (legacyToken != null) {
+        await _tokenStorage.write(legacyToken);
+        await preferences.remove(_legacyTokenKey);
+        token = legacyToken;
+      }
+    }
     final encodedUser = preferences.getString(_userKey);
     if (token == null && encodedUser == null) return null;
     if (token == null || encodedUser == null) {
@@ -212,10 +270,18 @@ class AuthService {
   }
 
   Future<void> logout() async {
+    try {
+      await _tokenStorage.delete();
+    } on Exception catch (error) {
+      throw AuthException(
+        'Could not clear the saved sign-in session.',
+        cause: error,
+      );
+    }
     final preferences = await SharedPreferences.getInstance();
-    final tokenRemoved = await preferences.remove(_tokenKey);
+    await preferences.remove(_legacyTokenKey);
     final userRemoved = await preferences.remove(_userKey);
-    if (!tokenRemoved || !userRemoved) {
+    if (!userRemoved) {
       throw const AuthException('Could not clear the saved sign-in session.');
     }
     _accessToken = null;
@@ -277,13 +343,18 @@ class AuthService {
 
   Future<void> _saveSession(AuthUser user, String token) async {
     final preferences = await SharedPreferences.getInstance();
-    final tokenSaved = await preferences.setString(_tokenKey, token);
+    try {
+      await _tokenStorage.write(token);
+    } on Exception catch (error) {
+      throw AuthException('Could not save the sign-in session.', cause: error);
+    }
+    await preferences.remove(_legacyTokenKey);
     final userSaved = await preferences.setString(
       _userKey,
       jsonEncode(user.toJson()),
     );
-    if (!tokenSaved || !userSaved) {
-      await preferences.remove(_tokenKey);
+    if (!userSaved) {
+      await _tokenStorage.delete();
       await preferences.remove(_userKey);
       throw const AuthException('Could not save the sign-in session.');
     }

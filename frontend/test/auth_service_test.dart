@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
   });
 
   test('registers, persists, restores, and clears the account session',
@@ -48,6 +50,9 @@ void main() {
     expect(jsonDecode(request.body)['first_name'], 'Alex');
     expect(user.email, 'runner@example.com');
     expect(service.accessToken, 'signed.jwt.token');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('runcoach.auth.token'), isNull);
 
     final restored = AuthService(
       client: MockClient((_) async => http.Response('', 500)),
@@ -205,6 +210,33 @@ void main() {
     );
     await service.updateProfile(clearMaxHr: true, clearAge: true);
     expect(jsonDecode(requests.last.body), {'max_hr': null, 'age': null});
+    service.close();
+  });
+
+  test('migrates legacy plaintext token from SharedPreferences to secure storage',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'runcoach.auth.token': 'legacy.jwt.token',
+      'runcoach.auth.user': jsonEncode({
+        'id': 'runner-1',
+        'email': 'runner@example.com',
+        'first_name': 'Alex',
+        'last_name': 'Runner',
+      }),
+    });
+    final secureStorage = MemoryAuthTokenStorage();
+    final service = AuthService(
+      client: MockClient((_) async => http.Response('', 500)),
+      tokenStorage: secureStorage,
+    );
+
+    final restoredUser = await service.restoreSession();
+    expect(restoredUser?.id, 'runner-1');
+    expect(service.accessToken, 'legacy.jwt.token');
+    expect(await secureStorage.read(), 'legacy.jwt.token');
+
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('runcoach.auth.token'), isNull);
     service.close();
   });
 }
