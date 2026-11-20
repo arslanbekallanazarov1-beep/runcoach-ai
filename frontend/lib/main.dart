@@ -166,7 +166,7 @@ class _RunCoachAppState extends State<RunCoachApp> {
     return MaterialApp(
       title: 'RunCoach AI',
       debugShowCheckedModeBanner: false,
-      theme: EliteTheme.dark,
+      theme: AppTheme.light,
       darkTheme: EliteTheme.dark,
       themeMode: _themeMode,
       locale: _locale,

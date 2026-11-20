@@ -104,28 +104,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  /// Local zone calculation. Must stay identical to the backend
+  /// `calculate_heart_rate_zones` (src/runcoach_ai/heart_rate.py): same labels,
+  /// same percentages, integer truncation. Otherwise the screen shows
+  /// different ranges before and after a server round-trip.
   static Map<String, Map<String, int>> _calculateZones(int maxHr) {
+    const zones = <(String, int, int)>[
+      ('Z1 Very Light', 50, 60),
+      ('Z2 Light', 60, 70),
+      ('Z3 Moderate', 70, 80),
+      ('Z4 Hard', 80, 90),
+      ('Z5 Maximum', 90, 100),
+    ];
     return {
-      'Zone 1 (Recovery)': {
-        'min': (maxHr * 0.50).round(),
-        'max': (maxHr * 0.60).round(),
-      },
-      'Zone 2 (Aerobic Base)': {
-        'min': (maxHr * 0.60).round() + 1,
-        'max': (maxHr * 0.70).round(),
-      },
-      'Zone 3 (Tempo / Aerobic+)': {
-        'min': (maxHr * 0.70).round() + 1,
-        'max': (maxHr * 0.80).round(),
-      },
-      'Zone 4 (Threshold / Lactate)': {
-        'min': (maxHr * 0.80).round() + 1,
-        'max': (maxHr * 0.90).round(),
-      },
-      'Zone 5 (VO2 Max / Neuromuscular)': {
-        'min': (maxHr * 0.90).round() + 1,
-        'max': maxHr,
-      },
+      for (final (name, minPct, maxPct) in zones)
+        name: {
+          'min': maxHr * minPct ~/ 100,
+          'max': maxHr * maxPct ~/ 100,
+        },
     };
   }
 
