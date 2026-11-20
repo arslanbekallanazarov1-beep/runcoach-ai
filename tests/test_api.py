@@ -586,7 +586,7 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(registered.status_code, 200)
 
-        for _ in range(5):
+        for _ in range(10):
             wrong = await self.client.post(
                 "/api/v1/auth/login",
                 json={"email": "limited@example.com", "password": "wrong-password"},
@@ -599,6 +599,13 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(blocked.status_code, 429)
         self.assertIn("Retry-After", blocked.headers)
+
+        # Case-insensitive email normalization shares the same bucket; another email is unaffected.
+        blocked_upper = await self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "LIMITED@example.com", "password": "correct-password-1"},
+        )
+        self.assertEqual(blocked_upper.status_code, 429)
 
         other = await self.client.post(
             "/api/v1/auth/login",

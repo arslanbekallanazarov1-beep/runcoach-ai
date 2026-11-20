@@ -13,7 +13,7 @@ from typing import Callable
 class LoginRateLimiter:
     def __init__(
         self,
-        max_failures: int = 5,
+        max_failures: int = 10,
         window_seconds: float = 15 * 60,
         max_keys: int = 10_000,
         clock: Callable[[], float] = time.monotonic,
