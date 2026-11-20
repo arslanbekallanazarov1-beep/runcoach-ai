@@ -415,6 +415,21 @@ async def update_profile(
     return {"user": _profile_payload(user)}
 
 
+@app.delete("/api/v1/profile")
+async def delete_profile(
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    """Delete current user account and all associated data (Google Play requirement)."""
+    # Delete any training plans explicitly
+    await session.execute(
+        delete(TrainingPlanEntity).where(TrainingPlanEntity.user_id == user.id)
+    )
+    await session.delete(user)
+    await session.commit()
+    return {"status": "deleted"}
+
+
 @app.post("/api/v1/training-plan", response_model=StoredTrainingPlan)
 async def create_training_plan(
     data: CreateTrainingPlanRequest,

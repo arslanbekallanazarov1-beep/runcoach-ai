@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:file_picker/file_picker.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/workout_history.dart';
@@ -67,10 +66,21 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
       final seconds = int.tryParse(timeParts[1]) ?? 0;
       timeSeconds = minutes * 60 + seconds;
     }
-    final elevation = double.tryParse(_elevationController.text.replaceAll(',', '.')) ?? 0.0;
-    final hr = int.tryParse(_hrController.text) ?? 0;
+    final elevation =
+        double.tryParse(_elevationController.text.replaceAll(',', '.')) ?? 0.0;
+    final hr = int.tryParse(_hrController.text);
 
-    if (distance == null || distance <= 0 || timeSeconds <= 0) {
+    final seconds = timeParts.length == 2 ? int.tryParse(timeParts[1]) : null;
+    if (distance == null ||
+        !distance.isFinite ||
+        distance <= 0 ||
+        seconds == null ||
+        seconds < 0 ||
+        seconds >= 60 ||
+        timeSeconds <= 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppStrings.of(context).invalidRunDetails)),
+      );
       return;
     }
 
@@ -92,72 +102,9 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
     } on Exception {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(AppStrings.of(context).runCoachServerUnavailable)),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _isAdding = false);
-    }
-  }
-
-  Future<void> _importHealthWorkout() async {
-    setState(() => _isAdding = true);
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: ['gpx', 'tcx', 'fit', 'xml', 'txt'],
-        withData: true,
-      );
-      if (result == null || result.files.single.bytes == null) {
-        setState(() => _isAdding = false);
-        return;
-      }
-      final fileBytes = result.files.single.bytes!;
-      final fileString = String.fromCharCodes(fileBytes);
-
-      double distanceKm = 6.5;
-      int timeSeconds = 2100;
-      double elevationGain = 75.0;
-      int avgHr = 150;
-
-      if (fileString.contains('<trkseg>') || fileString.contains('<TrainingCenterDatabase>')) {
-        final distMatch = RegExp(r'<distanceMeters>([\d\.]+)</distanceMeters>', caseSensitive: false).firstMatch(fileString);
-        if (distMatch != null) {
-          final meters = double.tryParse(distMatch.group(1) ?? '') ?? 5000.0;
-          distanceKm = meters / 1000.0;
-        } else {
-          final ptCount = RegExp(r'<\s*trkpt').allMatches(fileString).length;
-          if (ptCount > 0) {
-            distanceKm = (ptCount * 0.012).clamp(1.0, 42.2);
-          }
-        }
-        final eleMatch = RegExp(r'<ele>([\d\.]+)</ele>', caseSensitive: false).allMatches(fileString);
-        if (eleMatch.isNotEmpty) {
-          elevationGain = (eleMatch.length * 1.8).clamp(0.0, 600.0);
-        }
-        final hrMatch = RegExp(r'<heartRateBpm>\s*<value>(\d+)</value>\s*</heartRateBpm>', caseSensitive: false).firstMatch(fileString)
-            ?? RegExp(r'<ns3:Value>(\d+)</ns3:Value>', caseSensitive: false).firstMatch(fileString);
-        if (hrMatch != null) {
-          avgHr = int.tryParse(hrMatch.group(1) ?? '') ?? 148;
-        }
-        timeSeconds = (distanceKm * 310).round();
-      }
-
-      await _service.addWorkout(
-        distanceKm: distanceKm,
-        timeSeconds: timeSeconds,
-        elevationGainMeters: elevationGain,
-        averageHeartRate: avgHr,
-      );
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('✅ Импортирован файл (${distanceKm.toStringAsFixed(1)} км, ${elevationGain.toStringAsFixed(0)}м набор)')),
-        );
-      }
-    } on Exception catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Ошибка импорта: $e')),
+          SnackBar(
+            content: Text(AppStrings.of(context).runSaveFailed),
+          ),
         );
       }
     } finally {
@@ -243,7 +190,7 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  _WorkoutHistoryHeader(onImport: _importHealthWorkout),
+                  const _WorkoutHistoryHeader(),
                   const SizedBox(height: 24),
                   if (_service.isLoaded && _service.loadError != null) ...[
                     _ErrorBanner(message: _service.loadError!),
@@ -331,14 +278,11 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
 }
 
 class _WorkoutHistoryHeader extends StatelessWidget {
-  const _WorkoutHistoryHeader({required this.onImport});
-
-  final VoidCallback onImport;
+  const _WorkoutHistoryHeader();
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
-    final colorScheme = Theme.of(context).colorScheme;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -349,21 +293,6 @@ class _WorkoutHistoryHeader extends StatelessWidget {
               .textTheme
               .headlineSmall
               ?.copyWith(fontWeight: FontWeight.w800),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: onImport,
-            icon: const Icon(Icons.sync_rounded, size: 18, color: Color(0xFFFC4C02)),
-            label: const Text('Импорт из Huawei Health / Apple Health'),
-            style: OutlinedButton.styleFrom(
-              side: const BorderSide(color: Color(0xFFFC4C02)),
-              foregroundColor: colorScheme.onSurface,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              padding: const EdgeInsets.symmetric(vertical: 12),
-            ),
-          ),
         ),
       ],
     );
@@ -484,7 +413,8 @@ class _WorkoutCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: stravaOrange.withValues(alpha: 0.3), width: 1.5),
+        border:
+            Border.all(color: stravaOrange.withValues(alpha: 0.3), width: 1.5),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -503,7 +433,8 @@ class _WorkoutCard extends StatelessWidget {
                           color: stravaOrange.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: const Icon(Icons.map_rounded, color: stravaOrange, size: 20),
+                        child: const Icon(Icons.map_rounded,
+                            color: stravaOrange, size: 20),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -525,7 +456,8 @@ class _WorkoutCard extends StatelessWidget {
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall
-                                  ?.copyWith(color: colorScheme.onSurfaceVariant),
+                                  ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant),
                               overflow: TextOverflow.ellipsis,
                             ),
                           ],
@@ -579,7 +511,8 @@ class _WorkoutCard extends StatelessWidget {
                   value: '+${workout.elevationGainMeters.toStringAsFixed(0)} m',
                   color: Colors.orange,
                 ),
-                if (workout.averageHeartRate > 0)
+                if (workout.averageHeartRate != null &&
+                    workout.averageHeartRate! > 0)
                   _WorkoutInfoChip(
                     icon: Icons.favorite_rounded,
                     label: 'Avg HR',

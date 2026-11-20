@@ -109,4 +109,67 @@ void main() {
     expect(tester.takeException(), isNull);
     service.close();
   });
+
+  testWidgets('delete account button shows confirmation dialog', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    final service = AuthService(
+      client: MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({'zones': []}),
+            200,
+          );
+        }
+        // DELETE /api/v1/profile
+        if (request.method == 'DELETE') {
+          return http.Response('{}', 200);
+        }
+        return http.Response('{}', 200);
+      }),
+      baseUrl: 'http://localhost:8000',
+    );
+
+    var loggedOut = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) => ProfileScreen(
+            user: const AuthUser(
+              id: 'test-user',
+              email: 'test@example.com',
+              firstName: 'Test',
+              lastName: 'Runner',
+            ),
+            authService: service,
+            workoutHistory: WorkoutHistoryService(storage: MemoryWorkoutStorage()),
+            onUserUpdated: (_) {},
+            languageCode: 'en',
+            onLocaleChanged: (_) {},
+            onThemeModeChanged: (_) {},
+            onLogout: () async => loggedOut = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // The delete account button must be present
+    expect(find.byKey(const ValueKey('delete-account-button')), findsOneWidget);
+
+    // Tap delete account button — confirmation dialog should appear
+    await tester.tap(find.byKey(const ValueKey('delete-account-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Delete account'), findsWidgets);
+    expect(find.text('Cancel'), findsOneWidget);
+
+    // Cancel should dismiss without logging out
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(loggedOut, isFalse);
+
+    service.close();
+  });
 }

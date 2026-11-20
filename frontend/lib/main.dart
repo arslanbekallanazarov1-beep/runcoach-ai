@@ -9,15 +9,15 @@ import 'screens/auth_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/profile_screen.dart';
 import 'screens/record_run_screen.dart';
-import 'screens/maps_screen.dart';
-import 'screens/challenges_screen.dart';
+import 'screens/training_plan_screen.dart';
+import 'screens/workout_history_screen.dart';
 import 'services/auth_service.dart';
 import 'services/coach_speech_service.dart';
-import 'services/friend_service.dart';
 import 'services/gear_tracker_service.dart';
 import 'services/run_analysis_service.dart';
 import 'services/workout_history_service.dart';
 import 'theme/app_theme.dart';
+import 'theme/elite_theme.dart';
 import 'l10n/app_strings.dart';
 
 void main() {
@@ -33,7 +33,6 @@ class RunCoachApp extends StatefulWidget {
     this.authService,
     this.initialUser,
     this.speechService,
-    this.friendService,
   });
 
   final RunAnalysisService? service;
@@ -42,7 +41,6 @@ class RunCoachApp extends StatefulWidget {
   final AuthService? authService;
   final AuthUser? initialUser;
   final CoachSpeechService? speechService;
-  final FriendService? friendService;
 
   @override
   State<RunCoachApp> createState() => _RunCoachAppState();
@@ -55,7 +53,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
   late final WorkoutHistoryService _workoutHistory;
   late final AuthService _authService;
   late final CoachSpeechService _speechService;
-  late final FriendService _friendService;
   AuthUser? _user;
   bool _isRestoringSession = true;
   bool _sessionRestoreFailed = false;
@@ -70,7 +67,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
     _workoutHistory = widget.workoutHistory ?? WorkoutHistoryService();
     _authService = widget.authService ?? AuthService();
     _speechService = widget.speechService ?? FlutterCoachSpeechService();
-    _friendService = widget.friendService ?? FriendService();
     _user = widget.initialUser;
     _isRestoringSession = widget.initialUser == null;
     unawaited(_gearTracker.load());
@@ -106,7 +102,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
   void dispose() {
     _gearTracker.dispose();
     _workoutHistory.dispose();
-    _friendService.dispose();
     _authService.close();
     super.dispose();
   }
@@ -171,8 +166,8 @@ class _RunCoachAppState extends State<RunCoachApp> {
     return MaterialApp(
       title: 'RunCoach AI',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: EliteTheme.dark,
+      darkTheme: EliteTheme.dark,
       themeMode: _themeMode,
       locale: _locale,
       supportedLocales: const [Locale('en'), Locale('ru')],
@@ -190,7 +185,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
                   service: widget.service,
                   gearTracker: _gearTracker,
                   workoutHistory: _workoutHistory,
-                  friendService: _friendService,
                   authService: _authService,
                   speechService: _speechService,
                   user: _user!,
@@ -240,7 +234,6 @@ class _RunCoachHome extends StatefulWidget {
     required this.onLocaleChanged,
     required this.gearTracker,
     required this.workoutHistory,
-    required this.friendService,
     required this.authService,
     required this.speechService,
     required this.user,
@@ -255,7 +248,6 @@ class _RunCoachHome extends StatefulWidget {
   final RunAnalysisService? service;
   final GearTrackerService gearTracker;
   final WorkoutHistoryService workoutHistory;
-  final FriendService friendService;
   final AuthService authService;
   final CoachSpeechService speechService;
   final AuthUser user;
@@ -320,18 +312,23 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
           DashboardScreen(
             languageCode: widget.languageCode,
             workoutHistory: widget.workoutHistory,
-            friendService: widget.friendService,
             user: widget.user,
             onRecordRun: () => _openRecordRun(context),
+            tokenProvider: () async => widget.authService.accessToken,
           ),
-          MapsScreen(
-            workoutHistory: widget.workoutHistory,
+          TrainingPlanScreen(
+            languageCode: widget.languageCode,
+            tokenProvider: () async => widget.authService.accessToken,
           ),
           RecordRunScreen(
             workoutHistory: widget.workoutHistory,
             onFinishedHome: () => setState(() => _selectedIndex = 0),
+            tokenProvider: () async => widget.authService.accessToken,
           ),
-          const ChallengesScreen(),
+          WorkoutHistoryScreen(
+            languageCode: widget.languageCode,
+            service: widget.workoutHistory,
+          ),
           ProfileScreen(
             user: widget.user,
             authService: widget.authService,
@@ -358,10 +355,10 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             label: isRu ? 'Главная' : 'Home',
           ),
           NavigationDestination(
-            key: const ValueKey('tab-maps'),
-            icon: const Icon(Icons.map_outlined),
-            selectedIcon: const Icon(Icons.map_rounded),
-            label: isRu ? 'Карты' : 'Maps',
+            key: const ValueKey('tab-plan'),
+            icon: const Icon(Icons.calendar_month_outlined),
+            selectedIcon: const Icon(Icons.calendar_month_rounded),
+            label: isRu ? 'План' : 'Plan',
           ),
           NavigationDestination(
             key: const ValueKey('tab-record'),
@@ -380,10 +377,10 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             label: isRu ? 'Запись' : 'Record',
           ),
           NavigationDestination(
-            key: const ValueKey('tab-groups'),
-            icon: const Icon(Icons.groups_outlined),
-            selectedIcon: const Icon(Icons.groups_rounded),
-            label: isRu ? 'Группы' : 'Groups',
+            key: const ValueKey('tab-history'),
+            icon: const Icon(Icons.history_rounded),
+            selectedIcon: const Icon(Icons.history_rounded),
+            label: isRu ? 'История' : 'History',
           ),
           NavigationDestination(
             key: const ValueKey('tab-profile'),

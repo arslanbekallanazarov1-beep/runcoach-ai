@@ -185,6 +185,32 @@ class AuthService {
     }
   }
 
+  Future<void> deleteAccount() async {
+    late final http.Response response;
+    try {
+      response = await _client
+          .delete(
+            Uri.parse('$_baseUrl/api/v1/profile'),
+            headers: await _headers(),
+          )
+          .timeout(const Duration(seconds: 15));
+    } on Exception catch (error) {
+      throw AuthException(
+        'Could not connect to server to delete account.',
+        cause: error,
+      );
+    }
+
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw AuthException(
+        'Could not delete account (HTTP ${response.statusCode}).',
+        statusCode: response.statusCode,
+      );
+    }
+
+    await logout();
+  }
+
   Future<void> logout() async {
     final preferences = await SharedPreferences.getInstance();
     final tokenRemoved = await preferences.remove(_tokenKey);

@@ -34,6 +34,23 @@ Widget _historyApp(WorkoutHistoryService service) {
 }
 
 void main() {
+  testWidgets('history does not offer unsupported health import', (
+    tester,
+  ) async {
+    final service = WorkoutHistoryService(storage: MemoryWorkoutStorage());
+    await service.load();
+
+    await tester.pumpWidget(_historyApp(service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Импорт из Huawei Health / Apple Health'), findsNothing);
+    expect(find.byIcon(Icons.sync_rounded), findsNothing);
+    expect(find.byIcon(Icons.add), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
+  });
+
   testWidgets('confirms and persists deletion of an individual run', (
     tester,
   ) async {

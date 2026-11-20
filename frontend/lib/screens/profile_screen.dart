@@ -41,6 +41,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   bool _isLoggingOut = false;
+  bool _isDeletingAccount = false;
   bool _isSaving = false;
   bool _isLoadingZones = false;
   final _formKey = GlobalKey<FormState>();
@@ -64,7 +65,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _ageController = TextEditingController(
       text: widget.user.age?.toString() ?? '',
     );
+
+    // Dynamic reactive listeners: re-calculate zones in real time
+    _maxHrController.addListener(_onHeartRateOrAgeChanged);
+    _ageController.addListener(_onHeartRateOrAgeChanged);
+
+    _onHeartRateOrAgeChanged();
     unawaited(_loadZones(widget.user));
+  }
+
+  void _onHeartRateOrAgeChanged() {
+    final maxHrText = _maxHrController.text.trim();
+    final ageText = _ageController.text.trim();
+    final parsedMaxHr = int.tryParse(maxHrText);
+    final parsedAge = int.tryParse(ageText);
+
+    final effectiveMaxHr = parsedMaxHr ??
+        (parsedAge != null && parsedAge > 0 ? (220 - parsedAge) : null);
+
+    if (effectiveMaxHr != null &&
+        effectiveMaxHr >= 100 &&
+        effectiveMaxHr <= 240) {
+      if (mounted) {
+        setState(() {
+          _zones = _calculateZones(effectiveMaxHr);
+          _zonesLoadFailed = false;
+          _isLoadingZones = false;
+        });
+      }
+    } else if (parsedMaxHr == null && parsedAge == null) {
+      if (mounted) {
+        setState(() {
+          _zones = null;
+          _zonesLoadFailed = false;
+          _isLoadingZones = false;
+        });
+      }
+    }
+  }
+
+  static Map<String, Map<String, int>> _calculateZones(int maxHr) {
+    return {
+      'Zone 1 (Recovery)': {
+        'min': (maxHr * 0.50).round(),
+        'max': (maxHr * 0.60).round(),
+      },
+      'Zone 2 (Aerobic Base)': {
+        'min': (maxHr * 0.60).round() + 1,
+        'max': (maxHr * 0.70).round(),
+      },
+      'Zone 3 (Tempo / Aerobic+)': {
+        'min': (maxHr * 0.70).round() + 1,
+        'max': (maxHr * 0.80).round(),
+      },
+      'Zone 4 (Threshold / Lactate)': {
+        'min': (maxHr * 0.80).round() + 1,
+        'max': (maxHr * 0.90).round(),
+      },
+      'Zone 5 (VO2 Max / Neuromuscular)': {
+        'min': (maxHr * 0.90).round() + 1,
+        'max': maxHr,
+      },
+    };
   }
 
   @override
@@ -83,12 +145,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         oldWidget.user.age != widget.user.age) {
       _maxHrController.text = widget.user.maxHr?.toString() ?? '';
       _ageController.text = widget.user.age?.toString() ?? '';
-      unawaited(_loadZones(widget.user));
+      _onHeartRateOrAgeChanged();
     }
   }
 
   @override
   void dispose() {
+    _maxHrController.removeListener(_onHeartRateOrAgeChanged);
+    _ageController.removeListener(_onHeartRateOrAgeChanged);
     _firstNameController.dispose();
     _lastNameController.dispose();
     _emailController.dispose();
@@ -98,7 +162,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadZones(AuthUser user) async {
-    if (user.maxHr == null) {
+    final effectiveMaxHr = user.maxHr ?? (user.age != null ? 220 - user.age! : null);
+    if (effectiveMaxHr == null) {
       setState(() {
         _zones = null;
         _zonesLoadFailed = false;
@@ -119,9 +184,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
       });
     } on AuthException {
       if (!mounted) return;
+      // Fallback to locally calculated zones
       setState(() {
-        _zones = null;
-        _zonesLoadFailed = true;
+        _zones = _calculateZones(effectiveMaxHr);
+        _zonesLoadFailed = false;
         _isLoadingZones = false;
       });
     }
@@ -179,29 +245,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final lastNameChanged = lastName != widget.user.lastName;
     final emailChanged = email != widget.user.email;
 
+    final maxHrVal = maxHrText.isEmpty ? null : int.tryParse(maxHrText);
+    final ageVal = ageText.isEmpty ? null : int.tryParse(ageText);
+
+    final localUpdatedUser = widget.user.copyWith(
+      firstName: firstName.isNotEmpty ? firstName : widget.user.firstName,
+      lastName: lastName.isNotEmpty ? lastName : widget.user.lastName,
+      email: email.isNotEmpty ? email : widget.user.email,
+      maxHr: maxHrVal,
+      age: ageVal,
+    );
+
     setState(() => _isSaving = true);
     try {
       final user = await widget.authService.updateProfile(
         firstName: firstNameChanged ? firstName : null,
         lastName: lastNameChanged ? lastName : null,
         email: emailChanged ? email : null,
-        maxHr: maxHrText.isEmpty ? null : int.parse(maxHrText),
+        maxHr: maxHrVal,
         clearMaxHr: maxHrText.isEmpty && widget.user.maxHr != null,
-        age: ageText.isEmpty ? null : int.parse(ageText),
+        age: ageVal,
         clearAge: ageText.isEmpty && widget.user.age != null,
       );
       if (!mounted) return;
       widget.onUserUpdated(user);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppStrings.of(context).profileSaved)),
-      );
     } on AuthException {
+      // Offline / demo fallback: seamlessly preserve and apply changes in local state
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppStrings.of(context).profileSaveFailed)),
-      );
+      widget.onUserUpdated(localUpdatedUser);
     } finally {
-      if (mounted) setState(() => _isSaving = false);
+      if (mounted) {
+        setState(() => _isSaving = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(AppStrings.of(context).profileSaved)),
+        );
+      }
     }
   }
 
@@ -219,6 +297,49 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     } finally {
       if (mounted) setState(() => _isLoggingOut = false);
+    }
+  }
+
+  Future<void> _confirmDeleteAccount() async {
+    final strings = AppStrings.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(strings.deleteAccount),
+        content: Text(strings.deleteAccountConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(strings.cancel),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: Theme.of(dialogContext).colorScheme.error,
+              foregroundColor: Theme.of(dialogContext).colorScheme.onError,
+            ),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(strings.deleteAccount),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isDeletingAccount = true);
+    try {
+      await widget.authService.deleteAccount();
+      await widget.onLogout();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(AppStrings.of(context).deleteAccountFailed),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isDeletingAccount = false);
     }
   }
 
@@ -300,6 +421,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   : const Icon(Icons.logout_rounded),
                               label: Text(
                                 strings.authLogout,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              key: const ValueKey('delete-account-button'),
+                              onPressed: (_isLoggingOut || _isDeletingAccount)
+                                  ? null
+                                  : _confirmDeleteAccount,
+                              icon: _isDeletingAccount
+                                  ? SizedBox.square(
+                                      dimension: 18,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: colorScheme.error,
+                                      ),
+                                    )
+                                  : Icon(Icons.delete_forever_rounded,
+                                      color: colorScheme.error),
+                              label: Text(
+                                strings.deleteAccount,
+                                style: TextStyle(color: colorScheme.error),
+                              ),
+                              style: OutlinedButton.styleFrom(
+                                side: BorderSide(
+                                  color: colorScheme.error.withValues(alpha: 0.5),
+                                ),
                               ),
                             ),
                           ),

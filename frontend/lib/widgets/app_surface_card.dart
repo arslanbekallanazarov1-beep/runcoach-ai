@@ -21,16 +21,25 @@ class AppSurfaceCard extends StatelessWidget {
       width: double.infinity,
       padding: padding,
       decoration: BoxDecoration(
-        color: color ?? colorScheme.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colorScheme.outlineVariant),
+        color: color ?? (isDark ? const Color(0xFF1A1A1C) : colorScheme.surface),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: isDark ? Colors.white.withAlpha(20) : colorScheme.outlineVariant.withAlpha(80),
+          width: 1,
+        ),
         boxShadow: isDark
-            ? null
+            ? [
+                BoxShadow(
+                  color: Colors.black.withAlpha(50),
+                  blurRadius: 24,
+                  offset: const Offset(0, 8),
+                ),
+              ]
             : [
                 BoxShadow(
-                  color: colorScheme.primary.withAlpha(12),
-                  blurRadius: 22,
-                  offset: const Offset(0, 8),
+                  color: Colors.black.withAlpha(15),
+                  blurRadius: 20,
+                  offset: const Offset(0, 6),
                 ),
               ],
       ),

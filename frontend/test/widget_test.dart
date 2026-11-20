@@ -59,7 +59,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(find.text('Maps'), findsWidgets);
+    expect(find.text('Plan'), findsWidgets);
     expect(find.byKey(const ValueKey('language-toggle')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('tab-profile')));
@@ -128,6 +128,6 @@ void main() {
       tester.widget<MaterialApp>(find.byType(MaterialApp)).locale,
       const Locale('ru'),
     );
-    expect(find.text('Карты'), findsWidgets);
+    expect(find.text('План'), findsWidgets);
   });
 }

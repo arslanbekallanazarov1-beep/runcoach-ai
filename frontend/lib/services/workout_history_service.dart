@@ -91,30 +91,34 @@ class WorkoutHistoryService extends ChangeNotifier {
     try {
       final remoteRuns = await _fetchRemoteRuns();
       if (remoteRuns != null) {
-        await _save(
-          remoteRuns.map(_workoutFromRun).toList(growable: false),
-          notify: false,
-        );
+        final localWorkouts = await _readStoredWorkouts();
+        final workoutsById = {
+          for (final run in remoteRuns) run.id: _workoutFromRun(run),
+        };
+        for (final workout in localWorkouts.where((item) => !item.isSynced)) {
+          workoutsById[workout.id] = workout;
+        }
+        final merged = workoutsById.values.toList()
+          ..sort((a, b) => b.date.compareTo(a.date));
+        await _save(merged, notify: false);
         _isSyncedWithServer = true;
         return;
       }
 
-      final stored = await _storage.read();
-      if (stored != null) {
-        final decoded = jsonDecode(stored);
-        if (decoded is! List) {
-          throw const FormatException(
-              'Stored workout history has invalid shape.');
-        }
-        _workouts = decoded.map((item) {
-          if (item is! Map<String, dynamic>) {
-            throw const FormatException('Stored workout entry is invalid.');
-          }
-          return WorkoutHistory.fromJson(item);
-        }).toList(growable: false);
-        // Sort by date descending (newest first)
-        _workouts.sort((a, b) => b.date.compareTo(a.date));
+      final parsed = await _readStoredWorkouts();
+      // Filter out bad data: distance <= 0, duration <= 0, or absurd pace
+      final cleaned = parsed.where((w) {
+        if (w.distanceKm <= 0 || w.timeSeconds <= 0) return false;
+        // Filter out absurd pace (> 60 min/km or < 2 min/km)
+        if (w.paceMinPerKm > 60 || w.paceMinPerKm < 2) return false;
+        return true;
+      }).toList();
+
+      if (cleaned.length != parsed.length) {
+        await _save(cleaned, notify: false);
       }
+
+      _workouts = List.unmodifiable(cleaned);
       _isSyncedWithServer = false;
     } on Exception catch (error) {
       _loadError = error.toString();
@@ -129,7 +133,8 @@ class WorkoutHistoryService extends ChangeNotifier {
     required double distanceKm,
     required int timeSeconds,
     double elevationGainMeters = 0.0,
-    int averageHeartRate = 0,
+    int? averageHeartRate,
+    int? rpe,
   }) async {
     if (!distanceKm.isFinite || distanceKm <= 0) {
       throw ArgumentError.value(
@@ -145,14 +150,24 @@ class WorkoutHistoryService extends ChangeNotifier {
         'Run time must be greater than zero.',
       );
     }
+    if (averageHeartRate != null && averageHeartRate <= 0) {
+      throw ArgumentError.value(
+        averageHeartRate,
+        'averageHeartRate',
+        'Average heart rate must be greater than zero.',
+      );
+    }
+    if (rpe != null && (rpe < 1 || rpe > 10)) {
+      throw ArgumentError.value(rpe, 'rpe', 'RPE must be between 1 and 10.');
+    }
 
     final historyApi = _historyApi;
-    if (historyApi != null) {
+    if (historyApi != null && averageHeartRate != null && rpe != null) {
       await historyApi.analyzeRun(
         distanceKm: distanceKm,
         timeSeconds: timeSeconds,
-        averageHeartRate: averageHeartRate > 0 ? averageHeartRate : 140,
-        rpe: 5,
+        averageHeartRate: averageHeartRate,
+        rpe: rpe,
         language: _language,
       );
       await load();
@@ -169,6 +184,7 @@ class WorkoutHistoryService extends ChangeNotifier {
       paceMinPerKm: paceMinPerKm,
       elevationGainMeters: elevationGainMeters,
       averageHeartRate: averageHeartRate,
+      isSynced: false,
     );
 
     final updated = [workout, ..._workouts];
@@ -177,7 +193,14 @@ class WorkoutHistoryService extends ChangeNotifier {
   }
 
   Future<void> removeWorkout(String id) async {
-    if (_isSyncedWithServer && _historyApi != null) {
+    WorkoutHistory? workout;
+    for (final item in _workouts) {
+      if (item.id == id) {
+        workout = item;
+        break;
+      }
+    }
+    if (workout?.isSynced == true && _historyApi != null) {
       await _historyApi!.deleteRun(id);
     }
     final updated = _workouts.where((w) => w.id != id).toList();
@@ -221,6 +244,23 @@ class WorkoutHistoryService extends ChangeNotifier {
       distanceKm: run.distanceKm,
       timeSeconds: run.timeSeconds,
       paceMinPerKm: (run.timeSeconds / 60.0) / run.distanceKm,
+      averageHeartRate: run.averageHeartRate,
+      isSynced: true,
     );
+  }
+
+  Future<List<WorkoutHistory>> _readStoredWorkouts() async {
+    final stored = await _storage.read();
+    if (stored == null) return const [];
+    final decoded = jsonDecode(stored);
+    if (decoded is! List) {
+      throw const FormatException('Stored workout history has invalid shape.');
+    }
+    return decoded.map((item) {
+      if (item is! Map<String, dynamic>) {
+        throw const FormatException('Stored workout entry is invalid.');
+      }
+      return WorkoutHistory.fromJson(item);
+    }).toList(growable: false);
   }
 }

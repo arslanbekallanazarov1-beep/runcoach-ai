@@ -1,5 +1,6 @@
-package com.example.runcoach_ai
+package com.runcoach.ai
 
 import io.flutter.embedding.android.FlutterActivity
 
 class MainActivity : FlutterActivity()
+

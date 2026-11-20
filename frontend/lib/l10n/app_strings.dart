@@ -327,6 +327,15 @@ class AppStrings {
   String get totalTime => isRussian ? 'Общее время' : 'Total time';
   String get authLogoutFailed =>
       isRussian ? 'Не удалось завершить сессию.' : 'Could not end the session.';
+  String get deleteAccount => isRussian ? 'Удалить аккаунт' : 'Delete account';
+  String get deleteAccountConfirm => isRussian
+      ? 'Вы уверены, что хотите удалить аккаунт? Все ваши тренировки, планы и история будут удалены безвозвратно.'
+      : 'Are you sure you want to delete your account? All workouts, plans, and history will be permanently deleted.';
+  String get deletingAccount =>
+      isRussian ? 'Удаление аккаунта…' : 'Deleting account…';
+  String get deleteAccountFailed => isRussian
+      ? 'Не удалось удалить аккаунт. Попробуйте позже.'
+      : 'Could not delete account. Please try again later.';
   String get weatherNav => isRussian ? 'Погода' : 'Weather';
   String get weatherTitle =>
       isRussian ? 'Погода и экипировка' : 'Weather & gear';
@@ -453,8 +462,23 @@ class AppStrings {
   // Record Run
   String get recordRun => isRussian ? 'Запись пробежки' : 'Record Run';
   String get recordRunSubtitle => isRussian
-      ? 'Запустите трекинг и отслеживайте темп и дистанцию в реальном времени.'
-      : 'Start tracking to monitor your pace and distance in real time.';
+      ? 'Введите фактическую дистанцию и время после пробежки.'
+      : 'Enter the actual distance and time after your run.';
+  String get runDistanceHint => isRussian ? 'Например, 5,2' : 'e.g. 5.2';
+  String get runDurationHint =>
+      isRussian ? 'ММ:СС, например 30:00' : 'MM:SS, e.g. 30:00';
+  String get saveRun => isRussian ? 'Сохранить пробежку' : 'Save run';
+  String get saving => isRussian ? 'Сохраняем…' : 'Saving…';
+  String get optional => isRussian ? 'Необязательно' : 'Optional';
+  String get runSavedLocally => isRussian
+      ? 'Пробежка сохранена на этом устройстве.'
+      : 'Run saved on this device.';
+  String get runSaveFailed => isRussian
+      ? 'Не удалось сохранить пробежку на устройстве. Проверьте свободное место и повторите попытку.'
+      : 'Could not save the run on this device. Check available storage and try again.';
+  String get invalidRunDetails => isRussian
+      ? 'Введите дистанцию больше 0 и время в формате ММ:СС.'
+      : 'Enter a distance greater than 0 and a duration in MM:SS format.';
   String get startRun => isRussian ? 'Начать' : 'Start Run';
   String get pauseRun => isRussian ? 'Пауза' : 'Pause';
   String get resumeRun => isRussian ? 'Продолжить' : 'Resume';
@@ -469,7 +493,8 @@ class AppStrings {
   String get friendActivity => isRussian ? 'Лента друзей' : 'Friend activity';
   String get kudos => isRussian ? 'Лайк' : 'Kudos';
   String get addFriend => isRussian ? 'Добавить друга' : 'Add friend';
-  String get searchFriendHint => isRussian ? 'Введите никнейм' : 'Enter username';
+  String get searchFriendHint =>
+      isRussian ? 'Введите никнейм' : 'Enter username';
   String get friendAdded => isRussian ? 'Друг добавлен!' : 'Friend added!';
   String get friendAlreadyExists =>
       isRussian ? 'Этот пользователь уже в списке.' : 'Already in your list.';

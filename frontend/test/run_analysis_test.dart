@@ -136,6 +136,7 @@ void main() {
       final service = RunAnalysisService(
         client: client,
         baseUrl: 'http://127.0.0.1:8000/',
+        tokenProvider: () async => 'test-access-token',
       );
 
       await service.analyzeRun(
@@ -148,6 +149,7 @@ void main() {
 
       expect(sentRequest.url.toString(),
           'http://127.0.0.1:8000/api/v1/analyze_run?lang=en');
+      expect(sentRequest.headers['authorization'], 'Bearer test-access-token');
       client.close();
     });
 

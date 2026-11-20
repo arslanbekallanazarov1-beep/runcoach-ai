@@ -21,6 +21,8 @@ class AnalyzeRunScreen extends StatefulWidget {
     this.speechService,
     this.tokenProvider,
     this.languageCode = 'en',
+    this.initialDistanceKm,
+    this.initialTimeSeconds,
   });
 
   final RunAnalysisService? service;
@@ -28,6 +30,8 @@ class AnalyzeRunScreen extends StatefulWidget {
   final CoachSpeechService? speechService;
   final Future<String?> Function()? tokenProvider;
   final String languageCode;
+  final double? initialDistanceKm;
+  final int? initialTimeSeconds;
 
   @override
   State<AnalyzeRunScreen> createState() => _AnalyzeRunScreenState();
@@ -61,6 +65,16 @@ class _AnalyzeRunScreenState extends State<AnalyzeRunScreen> {
     _service = widget.service ??
         RunAnalysisService(tokenProvider: widget.tokenProvider);
     _speechService = widget.speechService ?? FlutterCoachSpeechService();
+
+    if (widget.initialDistanceKm != null && widget.initialDistanceKm! > 0) {
+      _distanceController.text = widget.initialDistanceKm!.toStringAsFixed(2);
+    }
+    if (widget.initialTimeSeconds != null && widget.initialTimeSeconds! > 0) {
+      // Duration field expects decimal minutes
+      final minutes = widget.initialTimeSeconds! / 60.0;
+      _timeController.text = minutes.toStringAsFixed(1);
+    }
+
     _loadRecentRuns();
   }
 
@@ -755,6 +769,13 @@ class _Header extends StatelessWidget {
 
     return Row(
       children: [
+        if (Navigator.of(context).canPop()) ...[
+          IconButton(
+            icon: const Icon(Icons.arrow_back_rounded),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          const SizedBox(width: 8),
+        ],
         Container(
           width: 48,
           height: 48,

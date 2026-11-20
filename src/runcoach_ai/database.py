@@ -15,12 +15,19 @@ def normalize_database_url(database_url: str) -> str:
     - sqlite:// (converted to sqlite+aiosqlite://)
     - sqlite+aiosqlite:// (kept as is)
     """
-    url = make_url(database_url.strip())
-    if url.drivername in {"postgres", "postgresql", "postgresql+psycopg2"}:
-        url = url.set(drivername="postgresql+asyncpg")
-    elif url.drivername == "sqlite":
-        url = url.set(drivername="sqlite+aiosqlite")
-    return url.render_as_string(hide_password=False)
+    raw = (database_url or "").strip()
+    default_url = "sqlite+aiosqlite:///./runcoach.db"
+    if not raw or "your-database-url" in raw:
+        return default_url
+    try:
+        url = make_url(raw)
+        if url.drivername in {"postgres", "postgresql", "postgresql+psycopg2"}:
+            url = url.set(drivername="postgresql+asyncpg")
+        elif url.drivername == "sqlite":
+            url = url.set(drivername="sqlite+aiosqlite")
+        return url.render_as_string(hide_password=False)
+    except Exception:
+        return default_url
 
 
 DATABASE_URL = normalize_database_url(

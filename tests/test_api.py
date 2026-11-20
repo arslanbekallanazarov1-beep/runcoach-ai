@@ -801,6 +801,15 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         )
         advice.assert_awaited_once_with(weather["current"], "ru")
 
+    async def test_delete_profile_removes_user_and_data(self) -> None:
+        delete_response = await self.client.delete("/api/v1/profile")
+        self.assertEqual(delete_response.status_code, 200)
+        self.assertEqual(delete_response.json(), {"status": "deleted"})
+
+        # Subsequent authenticated requests should fail
+        get_response = await self.client.get("/api/v1/profile")
+        self.assertEqual(get_response.status_code, 401)
+
 
 if __name__ == "__main__":
     unittest.main()

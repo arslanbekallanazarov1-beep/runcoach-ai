@@ -6,7 +6,8 @@ import 'package:http/testing.dart';
 import 'package:runcoach_ai/services/weather_service.dart';
 
 void main() {
-  test('requests localized weather and parses current and forecast data', () async {
+  test('requests localized weather and parses current and forecast data',
+      () async {
     late http.Request submittedRequest;
     final service = WeatherService(
       client: MockClient((request) async {
@@ -38,6 +39,7 @@ void main() {
         );
       }),
       baseUrl: 'http://localhost:8000/',
+      tokenProvider: () async => 'test-access-token',
     );
 
     final report = await service.fetchWeather(
@@ -47,6 +49,10 @@ void main() {
     );
 
     expect(submittedRequest.url.path, '/api/v1/weather');
+    expect(
+      submittedRequest.headers['authorization'],
+      'Bearer test-access-token',
+    );
     expect(jsonDecode(submittedRequest.body)['language'], 'ru');
     expect(report.temperatureC, 12);
     expect(report.forecastMaximumC, 16);
@@ -54,7 +60,8 @@ void main() {
     service.close();
   });
 
-  test('surfaces weather API errors instead of returning sample data', () async {
+  test('surfaces weather API errors instead of returning sample data',
+      () async {
     final service = WeatherService(
       client: MockClient((_) async => http.Response('unavailable', 502)),
       baseUrl: 'http://localhost:8000',
