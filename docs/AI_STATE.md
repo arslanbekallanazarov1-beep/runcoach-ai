@@ -2,41 +2,30 @@
 
 Создан: 2026-11-20
 
-## Метрики (замер 2026-11-20, ветка ai/improvements, коммит 2a19cfc)
+## Метрики
 
-| Проверка | Команда | Результат |
+| Проверка | 2026-11-20 baseline (2a19cfc) | 2026-11-20 после исправлений |
 |---|---|---|
-| Backend тесты | `PYTHONPATH=src python -m unittest discover -s tests` | ✅ `Ran 48 tests in 0.934s — OK` (Python 3.15 из venv). В stderr шумные traceback-и от ожидаемых fallback-веток, это не падения. |
-| Flutter analyze | `flutter analyze` | ⚠️ 1 issue: `warning • Unused import: 'theme/app_theme.dart' • lib/main.dart:19:8 • unused_import` |
-| Flutter test | `flutter test` | ❌ `+53 -2: Some tests failed.` (2 из 55) |
-| Python lint / types | — | не настроены |
-
-Падающие Flutter-тесты:
-1. `test/profile_screen_test.dart: edits max HR and age and displays calculated zones` — `Found 0 widgets with text "Range 171-190 bpm"` (строка 108). PATCH и `190 BPM` проходят, не находится текст зоны из `HeartRateZonesDisplay` (`lib/widgets/heart_rate_zones_display.dart:143`).
-2. `test/widget_test.dart: switches between light and dark app themes from Profile` — `find.byTooltip('Switch to dark mode')` → 0 виджетов (строка 91). Tooltip задаётся в `lib/screens/profile_screen.dart:672`. Гипотеза (не проверена): после редизайна (`elite_theme.dart`) тема по умолчанию тёмная, либо виджет вне видимой области списка.
+| Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 53 OK |
+| `flutter analyze` | ⚠️ 1 warning (unused import) | ✅ No issues found |
+| `flutter test` | ❌ 53 passed, 2 failed | ✅ 55 passed |
+| Python lint / types | не настроены | не настроены |
 
 ## Backlog
 
-### CRITICAL
-- **C1. Пересоздание плана теряет старый план при сбое.** `src/runcoach_ai/main.py:461-468` — старый активный план удаляется и коммитится (`session.commit()` на 468) ДО вставки нового. Падение на 470-495 → у пользователя нет плана. Нужна одна транзакция.
-- **C2. `DELETE /api/v1/training-plan/{id}` врёт об удалении.** `main.py:631-635` — для активного плана ничего не удаляется, но возвращается `{"status": "deleted"}` с 200. Клиент считает план удалённым.
-- **C3. Нет защиты от перебора паролей.** `main.py:381-392` `/login` без rate-limit/lockout; PBKDF2 310k итераций на каждый запрос — ещё и вектор CPU-DoS.
-- **C4. Flutter test красный (2 падения)** — см. Метрики. Регрессия из коммита dde867f (незакоммиченная работа владельца).
-
-### HIGH
-- **H1. Сортировка тренировок по названию дня строкой.** `main.py:501-504, 543-546` — `order_by(day_of_week)` и `sorted(key=day_of_week)`: "Friday" < "Monday" < "Saturday", "Понедельник" < "Среда" < "Суббота" случайно. Порядок недели ломается для en.
-- **H2. Самописный JWT без отзыва, срок 30 дней.** `auth_service.py:38,72-117`. Реализация аккуратная (compare_digest, проверка alg), но смена пароля/логаут не инвалидирует токен; токен хранится в `shared_preferences` открытым текстом (`frontend/lib/services/auth_service.dart:18,34`).
-- **H3. Два конкурирующих конфиг-слоя, мёртвый код.** `settings.py` + `llm_client.py` (Pydantic Settings, `LLM_GATEWAY_URL`) нигде не используются основным кодом; `ai_service.py:114,121`, `auth_service.py:23`, `database.py:34`, `main.py:234` читают `os.getenv` напрямую. `docker-compose.yml` задаёт `LLM_PROVIDER: mock`, который никто не читает.
-- **H4. Мёртвый/сломанный корневой `database.py`** (21 строка, переопределяет `DeclarativeBase` сам на себя, комментарий «остальной код оставляем прежним»). Не импортируется. Плюс пустая папка `app/`.
-- **H5. Схема БД через самописные ALTER TABLE на старте** (`database.py:44-141`) вместо миграций. Ветка создания `training_plans` вложена под `if "runs" in tables` (82-83) — на БД без `runs` не выполнится. `pyproject.toml` ссылается на несуществующий alembic (`backend/app/alembic.ini`).
-- **H6. Нерасчётная метрика в истории.** `main.py:734-743` — `list_runs` пересчитывает метрики без `max_hr` пользователя (default 195), а `analyze_run` (270) — с `user.max_hr`. Для старых записей без анализа зона может отличаться.
+### HIGH (следующий запуск)
+- **H2a. Токен в `shared_preferences` открытым текстом** (`frontend/lib/services/auth_service.dart:18,34`). Решение Арсена: `flutter_secure_storage` для Android/iOS. **Web:** у веба нет защищённого хранилища — `flutter_secure_storage` на web шифрует WebCrypto-ключом, который сам лежит в браузере (localStorage/IndexedDB); от XSS и от доступа к профилю браузера это НЕ защищает. Защита на web ограничена; реальная мера — короткий срок жизни токена / httpOnly cookie (изменение архитектуры, отдельное решение).
+- **H2b. JWT без отзыва, срок 30 дней.** `auth_service.py:38,72-117`. Логаут/смена пароля не инвалидирует токен.
+- **H3. Два конфиг-слоя, мёртвый код** (`settings.py`, `llm_client.py` не используются; `os.getenv` напрямую в `ai_service.py:114,121`, `auth_service.py:23`, `database.py:34`, `main.py:234`; `LLM_PROVIDER` в docker-compose никто не читает). Отложено по указанию Арсена.
+- **H4. Мёртвый корневой `database.py` и пустая `app/`.** Отложено по указанию Арсена (п.5).
+- **H5. Схема БД через ALTER TABLE на старте** (`src/runcoach_ai/database.py:44-141`); создание `training_plans` вложено под `if "runs" in tables` (82-83). Решение Арсена: Alembic — отдельной задачей позже.
+- **H6. `list_runs` пересчитывает метрики без `max_hr` пользователя** (`main.py` list_runs vs analyze_run).
 
 ### MEDIUM
 - **M1. `pyproject.toml` невалиден по смыслу:** `python = ">=3.11"` в dependencies, poetry-синтаксис в `[project.dependencies]`, устаревшие пакеты (`psycopg2-binary`, `python-jose`), расхождение с `requirements.txt`.
 - **M2. Зависимости без верхних границ/lock** (`requirements.txt`: `fastapi>=0.110.0` и т.д.) — невоспроизводимые сборки. venv на Python 3.15, Docker на 3.12.
 - **M3. Дублирование Pydantic-моделей:** `TrainingPlanRequest` ≡ `CreateTrainingPlanRequest`; одинаковые email-валидаторы в `RegisterRequest`/`LoginRequest` (`main.py:42-112`).
 - **M4. `main.py` 787 строк** — роуты, схемы, сериализация в одном файле. Фронт: `analyze_run_screen.dart` 1157, `profile_screen.dart` 1014 строк.
-- **M5. Неиспользуемый импорт** `lib/main.dart:19`.
 - **M6. `HTTPException` в `get_heart_rate_zones` без `from error`** (`main.py:664`); ветка `except ValueError` фактически недостижима при валидации max_hr 120-240.
 - **M7. Остатки удалённой функции «друзья»** в `lib/l10n/app_strings.dart:438,492-493` после удаления `friend_service.dart`.
 
@@ -48,16 +37,31 @@
 ## In progress
 
 ## Done
+- **C4. Два падающих Flutter-теста** — `0f7cc42`. Реальные причины, тесты не менялись:
+  1. Переключатель темы не работал: `theme` и `darkTheme` оба = `EliteTheme.dark` (`frontend/lib/main.dart:169`), поэтому тёмный режим включён всегда. Светлая тема → `AppTheme.light`. Заодно ушёл warning unused import (M5).
+  2. Локальный расчёт зон (`profile_screen.dart` `_calculateZones`) расходился с бэкендом `heart_rate.py`: другие названия и `round()+1` вместо целочисленного отбрасывания → после сохранения профиля Z5 «прыгала» 171→172. Формула приведена к бэкенду.
+  Проверено: `flutter analyze` чисто, `flutter test` 55/55.
+- **C1. Атомарная замена плана** — `5b54370`. Убран промежуточный commit между удалением старого и вставкой нового. Тест `test_failed_plan_replacement_keeps_existing_plan` до фикса: `404 != 200`, после — OK.
+- **C2. DELETE активного плана** — `84a01cd`. Было `200 {"status":"deleted"}` без удаления, стало `409`. Фронт этот эндпоинт не вызывает (проверено grep). Тест `test_deleting_active_plan_is_rejected_not_faked`.
+- **H1. Порядок тренировок по дню недели** — `8009d1f`. Тест воспроизводил `['Friday','Monday','Saturday','Wednesday']` и ru-аналог; теперь календарный порядок en/ru.
+- **C3. Rate-limit `/login`** — 5 неудач на (IP + email) за 15 мин → `429` + `Retry-After`; успешный вход сбрасывает счётчик; память ограничена 10k ключей. `src/runcoach_ai/login_limiter.py`. Проверено: воркеров Uvicorn 1 (Dockerfile CMD без `--workers`, `WEB_CONCURRENCY` не задан, render.yaml без `numInstances`). Тесты: интеграционный + unit на окно и вытеснение.
 
 ## Blocked
 
 ## Решения
-- 2026-11-20: незакоммиченная работа владельца сохранена отдельным коммитом `dde867f` в `ai/improvements`, чтобы не терять её и не смешивать со служебными файлами.
+- 2026-11-20: незакоммиченная работа владельца сохранена отдельным коммитом `dde867f` в `ai/improvements`.
 - 2026-11-20: старый `AGENTS.md` (правила MVP) заменён новым; прежний доступен в `main`.
+- 2026-11-20: светлый режим использует старую `AppTheme.light`, т.к. у Elite-редизайна нет светлой палитры. Визуально светлый режим не в стиле редизайна.
+- 2026-11-20: удаление активного плана — 409, а не удаление: активный план заменяется только созданием нового (сохраняет инвариант «у пользователя есть план»).
+- 2026-11-20: лимитер ключуется по IP+email, а не только email — чтобы посторонний не мог заблокировать вход жертве.
+- 2026-11-20: перед исправлениями сделан бэкап `runcoach.db.bak`. Он НЕ в `.gitignore` (виден как untracked) — в коммиты не добавлялся; не делайте `git add -A`, пока он лежит в корне.
 
 ## Комментарии Арсена
+- 2026-11-20: Alembic — да, но позже, отдельной задачей после пунктов 1–4. Учтено (H5).
+- 2026-11-20: /login — in-memory лимитер без зависимостей, при >1 воркере — не делать. Проверено: 1 воркер, сделано.
+- 2026-11-20: flutter_secure_storage — да для Android/iOS, для web честная пометка. Учтено (H2a), реализация в следующем запуске (лимит 5 коммитов).
+- 2026-11-20: п.5 (мёртвый код, конфигурация) пока не трогать. Учтено (H3, H4).
 
 ## Нужно решение
-- H5 / миграции: внедрить Alembic вместо ALTER TABLE на старте? Это изменение схемы/инфраструктуры БД. Рекомендация: да, начальная миграция = текущая схема.
-- C3 / rate-limit: добавить зависимость (`slowapi`) или простой in-memory лимитер? Рекомендация: in-memory per-IP+email без новой зависимости, т.к. один инстанс.
-- H2: переход хранения токена на `flutter_secure_storage` — новая зависимость. Рекомендация: да.
+- **Лимитер за прокси Render.** На Render клиенты приходят через прокси; Uvicorn по умолчанию доверяет `X-Forwarded-For` только от 127.0.0.1, поэтому `request.client.host` может быть IP прокси у всех. Тогда лимит фактически становится «per email» → злоумышленник может заблокировать вход жертве на 15 мин. Варианты: (a) добавить `--forwarded-allow-ips='*'` в CMD Dockerfile (это деплой — нужно ваше «да»); (b) оставить как есть. Рекомендация: (a), Render всегда ставит свой прокси перед сервисом.
+- **Светлая тема в стиле Elite?** Сейчас светлый режим — старая палитра. Варианты: (a) сделать `EliteTheme.light` (новая работа над дизайном); (b) убрать переключатель и оставить только тёмную (изменение продукта); (c) оставить как есть. Рекомендация: (b), если редизайн задуман тёмным.

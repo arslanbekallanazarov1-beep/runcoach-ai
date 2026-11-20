@@ -10,6 +10,23 @@ from runcoach_ai.rule_engine import RuleEngineResult
 from runcoach_ai.main import get_session
 from runcoach_ai.auth_service import create_access_token
 from runcoach_ai.models import User
+from runcoach_ai.login_limiter import LoginRateLimiter, login_limiter
+
+
+class LoginRateLimiterTests(unittest.TestCase):
+    def test_window_expires_and_memory_is_bounded(self) -> None:
+        now = [0.0]
+        limiter = LoginRateLimiter(
+            max_failures=2, window_seconds=60, max_keys=3, clock=lambda: now[0]
+        )
+        limiter.record_failure("a")
+        limiter.record_failure("a")
+        self.assertIsNotNone(limiter.retry_after("a"))
+        now[0] = 61
+        self.assertIsNone(limiter.retry_after("a"))
+        for key in ("k1", "k2", "k3", "k4", "k5"):
+            limiter.record_failure(key)
+        self.assertLessEqual(len(limiter._failures), 3)
 
 
 class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
@@ -35,6 +52,7 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
                 yield session
 
         app.dependency_overrides[get_session] = override_session
+        login_limiter.reset()
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
             base_url="http://test",
@@ -556,6 +574,38 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
                     [w["day"] for w in saved.json()["weeks"][0]["workouts"]],
                     expected,
                 )
+    async def test_login_is_rate_limited_after_repeated_failures(self) -> None:
+        registered = await self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "limited@example.com",
+                "password": "correct-password-1",
+                "first_name": "Rate",
+                "last_name": "Limited",
+            },
+        )
+        self.assertEqual(registered.status_code, 200)
+
+        for _ in range(5):
+            wrong = await self.client.post(
+                "/api/v1/auth/login",
+                json={"email": "limited@example.com", "password": "wrong-password"},
+            )
+            self.assertEqual(wrong.status_code, 401)
+
+        blocked = await self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "limited@example.com", "password": "correct-password-1"},
+        )
+        self.assertEqual(blocked.status_code, 429)
+        self.assertIn("Retry-After", blocked.headers)
+
+        other = await self.client.post(
+            "/api/v1/auth/login",
+            json={"email": "someone-else@example.com", "password": "whatever-1"},
+        )
+        self.assertEqual(other.status_code, 401)
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",

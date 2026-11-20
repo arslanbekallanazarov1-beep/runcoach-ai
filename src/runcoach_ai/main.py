@@ -5,7 +5,7 @@ import re
 from typing import AsyncIterator, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import httpx
@@ -32,6 +32,7 @@ from .auth_service import (
 from .database import Base, SessionLocal, add_missing_run_columns, engine
 from .models import Run, RunAnalysis, TrainingPlanEntity, TrainingPlanWorkout, User
 from .heart_rate import calculate_heart_rate_zones
+from .login_limiter import login_limiter
 from .rule_engine import RunInput, analyze_run_metrics
 from .weather_service import fetch_weather
 
@@ -380,7 +381,22 @@ async def register(data: RegisterRequest, session: AsyncSession = Depends(get_se
 
 @app.post("/api/v1/auth/login")
 @app.post("/login")
-async def login(data: LoginRequest, session: AsyncSession = Depends(get_session)) -> dict[str, object]:
+async def login(
+    data: LoginRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, object]:
+    # Key by client IP + email: limits password guessing for one account from one
+    # source without letting anyone lock a victim out from another address.
+    client_ip = request.client.host if request.client else "unknown"
+    limiter_key = f"{client_ip}|{data.email}"
+    retry_after = login_limiter.retry_after(limiter_key)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many failed login attempts. Try again later.",
+            headers={"Retry-After": str(retry_after)},
+        )
     user = await session.scalar(select(User).where(User.email == data.email))
     if (
         user is None
@@ -388,7 +404,9 @@ async def login(data: LoginRequest, session: AsyncSession = Depends(get_session)
         or not user.is_active
         or not verify_password(data.password, user.password_hash)
     ):
+        login_limiter.record_failure(limiter_key)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
+    login_limiter.reset(limiter_key)
     return _authentication_response(user)
 
 
