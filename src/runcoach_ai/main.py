@@ -630,10 +630,14 @@ async def delete_training_plan(
     if plan is None:
         raise HTTPException(status_code=404, detail="Training plan not found.")
 
-    if plan.status != "active":
-        await session.delete(plan)
-        await session.commit()
+    if plan.status == "active":
+        raise HTTPException(
+            status_code=409,
+            detail="Active training plan cannot be deleted. Create a new plan to replace it.",
+        )
 
+    await session.delete(plan)
+    await session.commit()
     return {"status": "deleted"}
 
 

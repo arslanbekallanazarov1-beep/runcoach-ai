@@ -525,6 +525,17 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         saved = await self.client.get("/api/v1/training-plan")
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(saved.json()["title"], "Original plan")
+
+    async def test_deleting_active_plan_is_rejected_not_faked(self) -> None:
+        created = await self._create_plan(self._plan("Active plan"))
+        plan_id = created.json()["id"]
+
+        response = await self.client.delete(f"/api/v1/training-plan/{plan_id}")
+
+        self.assertEqual(response.status_code, 409)
+        saved = await self.client.get("/api/v1/training-plan")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["id"], plan_id)
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",
