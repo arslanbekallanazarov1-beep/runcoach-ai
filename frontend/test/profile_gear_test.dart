@@ -50,7 +50,6 @@ void main() {
           onUserUpdated: (_) {},
           languageCode: 'en',
           onLocaleChanged: (_) {},
-          onThemeModeChanged: (_) {},
           onLogout: () async {},
         ),
       ),

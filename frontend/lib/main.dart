@@ -16,7 +16,6 @@ import 'services/coach_speech_service.dart';
 import 'services/gear_tracker_service.dart';
 import 'services/run_analysis_service.dart';
 import 'services/workout_history_service.dart';
-import 'theme/app_theme.dart';
 import 'theme/elite_theme.dart';
 import 'l10n/app_strings.dart';
 
@@ -47,7 +46,6 @@ class RunCoachApp extends StatefulWidget {
 }
 
 class _RunCoachAppState extends State<RunCoachApp> {
-  ThemeMode _themeMode = ThemeMode.system;
   Locale _locale = const Locale('en');
   late final GearTrackerService _gearTracker;
   late final WorkoutHistoryService _workoutHistory;
@@ -57,7 +55,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
   bool _isRestoringSession = true;
   bool _sessionRestoreFailed = false;
 
-  static const _themeModeKey = 'theme_mode';
   static const _localeKey = 'locale';
 
   @override
@@ -77,15 +74,9 @@ class _RunCoachAppState extends State<RunCoachApp> {
 
   Future<void> _loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final themeModeIndex = prefs.getInt(_themeModeKey);
     final localeCode = prefs.getString(_localeKey);
     if (!mounted) return;
     setState(() {
-      if (themeModeIndex != null &&
-          themeModeIndex >= 0 &&
-          themeModeIndex < ThemeMode.values.length) {
-        _themeMode = ThemeMode.values[themeModeIndex];
-      }
       if (localeCode == 'en' || localeCode == 'ru') {
         _locale = Locale(localeCode!);
       }
@@ -94,7 +85,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
 
   Future<void> _saveSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_themeModeKey, _themeMode.index);
     await prefs.setString(_localeKey, _locale.languageCode);
   }
 
@@ -149,13 +139,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
     });
   }
 
-  void _setDarkMode(bool useDarkMode) {
-    setState(() {
-      _themeMode = useDarkMode ? ThemeMode.dark : ThemeMode.light;
-    });
-    unawaited(_saveSettings());
-  }
-
   void _setLocale(Locale locale) {
     setState(() => _locale = locale);
     unawaited(_saveSettings());
@@ -166,9 +149,9 @@ class _RunCoachAppState extends State<RunCoachApp> {
     return MaterialApp(
       title: 'RunCoach AI',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
+      theme: EliteTheme.dark,
       darkTheme: EliteTheme.dark,
-      themeMode: _themeMode,
+      themeMode: ThemeMode.dark,
       locale: _locale,
       supportedLocales: const [Locale('en'), Locale('ru')],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -190,7 +173,6 @@ class _RunCoachAppState extends State<RunCoachApp> {
                   user: _user!,
                   onUserUpdated: _setUser,
                   languageCode: _locale.languageCode,
-                  onThemeModeChanged: _setDarkMode,
                   onLocaleChanged: _setLocale,
                   onLogout: () => _setUser(null),
                 ),
@@ -230,7 +212,6 @@ class _SessionRestoreError extends StatelessWidget {
 class _RunCoachHome extends StatefulWidget {
   const _RunCoachHome({
     required this.languageCode,
-    required this.onThemeModeChanged,
     required this.onLocaleChanged,
     required this.gearTracker,
     required this.workoutHistory,
@@ -243,7 +224,6 @@ class _RunCoachHome extends StatefulWidget {
   });
 
   final String languageCode;
-  final ValueChanged<bool> onThemeModeChanged;
   final ValueChanged<Locale> onLocaleChanged;
   final RunAnalysisService? service;
   final GearTrackerService gearTracker;
@@ -335,7 +315,6 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             onUserUpdated: widget.onUserUpdated,
             languageCode: widget.languageCode,
             onLocaleChanged: widget.onLocaleChanged,
-            onThemeModeChanged: widget.onThemeModeChanged,
             onLogout: () => _showLogoutConfirmation(context),
             workoutHistory: widget.workoutHistory,
             gearTracker: widget.gearTracker,

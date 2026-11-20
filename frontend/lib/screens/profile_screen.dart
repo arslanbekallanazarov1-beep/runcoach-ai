@@ -18,7 +18,6 @@ class ProfileScreen extends StatefulWidget {
     required this.onUserUpdated,
     required this.languageCode,
     required this.onLocaleChanged,
-    required this.onThemeModeChanged,
     required this.onLogout,
     required this.workoutHistory,
     this.gearTracker,
@@ -30,7 +29,6 @@ class ProfileScreen extends StatefulWidget {
   final ValueChanged<AuthUser> onUserUpdated;
   final String languageCode;
   final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
   final Future<void> Function() onLogout;
   final WorkoutHistoryService workoutHistory;
   final GearTrackerService? gearTracker;
@@ -354,7 +352,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 delegate: SliverChildListDelegate([
                   _ProfileHeader(
                     onLocaleChanged: widget.onLocaleChanged,
-                    onThemeModeChanged: widget.onThemeModeChanged,
                   ),
                   const SizedBox(height: 24),
                   AppSurfaceCard(
@@ -612,18 +609,15 @@ class _HeartRateProfileSection extends StatelessWidget {
 class _ProfileHeader extends StatelessWidget {
   const _ProfileHeader({
     required this.onLocaleChanged,
-    required this.onThemeModeChanged,
   });
 
   final ValueChanged<Locale> onLocaleChanged;
-  final ValueChanged<bool> onThemeModeChanged;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     final locale = Localizations.localeOf(context);
-    final isDarkMode = colorScheme.brightness == Brightness.dark;
 
     return Row(
       children: [
@@ -661,14 +655,6 @@ class _ProfileHeader extends StatelessWidget {
                 fontWeight: FontWeight.w800,
               ),
             ),
-          ),
-        ),
-        IconButton(
-          key: const ValueKey('theme-toggle'),
-          tooltip: isDarkMode ? strings.switchToLight : strings.switchToDark,
-          onPressed: () => onThemeModeChanged(!isDarkMode),
-          icon: Icon(
-            isDarkMode ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
           ),
         ),
       ],

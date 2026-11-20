@@ -22,10 +22,6 @@ class AppStrings {
       ? 'Используйте навигацию ниже для доступа к вашему плану тренировок, истории пробежек, трекеру обуви и другим функциям.'
       : 'Use the navigation below to access your training plan, workout history, gear tracker, and more.';
   String get language => isRussian ? 'Язык' : 'Language';
-  String get switchToLight =>
-      isRussian ? 'Включить светлую тему' : 'Switch to light mode';
-  String get switchToDark =>
-      isRussian ? 'Включить тёмную тему' : 'Switch to dark mode';
   String get tagline => isRussian
       ? 'Небольшой прогресс с каждой пробежкой.'
       : 'A little progress, every run.';

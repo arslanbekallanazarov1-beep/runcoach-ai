@@ -76,44 +76,10 @@ void main() {
     expect(find.text('Профиль'), findsWidgets);
   });
 
-  testWidgets('switches between light and dark app themes from Profile', (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app());
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
-
-    expect(find.byKey(const ValueKey('theme-toggle')), findsNothing);
-
-    await tester.tap(find.byKey(const ValueKey('tab-profile')));
-    await tester.pumpAndSettle();
-
-    expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('theme-toggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byTooltip('Switch to light mode'), findsOneWidget);
-    expect(
-      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      ThemeMode.dark,
-    );
-
-    await tester.tap(find.byKey(const ValueKey('theme-toggle')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byTooltip('Switch to dark mode'), findsOneWidget);
-    expect(
-      tester.widget<MaterialApp>(find.byType(MaterialApp)).themeMode,
-      ThemeMode.light,
-    );
-  });
-
-  testWidgets('restores saved locale and theme from SharedPreferences', (
+  testWidgets('restores saved locale from SharedPreferences', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({
-      'theme_mode': ThemeMode.dark.index,
       'locale': 'ru',
     });
     await tester.pumpWidget(_app());
