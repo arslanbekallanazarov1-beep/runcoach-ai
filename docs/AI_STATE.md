@@ -6,9 +6,9 @@
 
 | Проверка | 2026-11-20 baseline (2a19cfc) | 2026-11-20 текущее |
 |---|---|---|
-| Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 53 OK |
+| Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 54 OK (+1 на каскадное удаление аккаунта и PRAGMA foreign_keys) |
 | `flutter analyze` | ⚠️ 1 warning (unused import) | ✅ No issues found |
-| `flutter test` | ❌ 53 passed, 2 failed | ✅ 58 passed (+3 на визуальные фиксы) |
+| `flutter test` | ❌ 53 passed, 2 failed | ✅ 59 passed (+1 на очистку данных и выход при удалении аккаунта) |
 | Python lint / types | не настроены | не настроены |
 
 ## Backlog
@@ -33,7 +33,6 @@
 ### LOW
 - **L1. Доступность:** Semantics/semanticLabel/tooltip встречаются только в 5 файлах `frontend/lib` из 49.
 - **L2. Python-линтер и type-checker не настроены.**
-- **L3. Release-сборка Android молча подписывается debug-ключом**, если нет keystore (`android/app/build.gradle.kts:49-52`).
 
 ## In progress
 
@@ -50,7 +49,13 @@
 
 - **Визуальные дефекты (6 пунктов)** — убрано дублирование `min/km min/km` и приведён единый формат `m:ss /km` (`duration_format.dart`, `workout_history_screen.dart`, `dashboard_screen.dart`, `ai_coach_insights_card.dart`), убран дублирующийся заголовок `Recent runs`, в `RecordRunScreen` добавлены единицы (`км`, `уд/мин`), подсказки и поддержка `чч:мм:сс`, названия зон пульса на главной приведены к профилю/бэкенду (`Very Light`..`Maximum` / `Очень лёгкая`..`Максимум`), заглушка процентов зон в `HeartRateZonesChart` заменена на реальный расчёт доли времени тренировок по `averageHeartRate` и `maxHr`, убрана захардкоженная подпись «Алматы Маршрут • GPS Track» и скрыт `+0 m` при нулевом наборе высоты. Проверено: `flutter analyze` чисто, `flutter test` 58/58.
 
+- **Удаление аккаунта (Google Play)** — `20b185d`. На бэкенде включён `PRAGMA foreign_keys=ON` для SQLite (`database.py`), явное удаление `training_plan_workouts` в `DELETE /api/v1/profile`, тест `test_delete_profile_removes_user_runs_plans_and_workouts`. На фронте добавлены `WorkoutHistoryService.clear()` и `GearTrackerService.clear()`, после `deleteAccount()` локальные данные очищаются и выполняется прямой выход через `onAccountDeleted` без диалога «Выйти?». Проверено: backend 54/54, `profile_screen_test` 3/3.
+- **Android `targetSdk = 36` и `compileSdk = 36`** — `5d94d74`. `flutter build appbundle --release` собрал `app-release.aab` (52M), но упал на этапе strip debug symbols из-за отсутствующего `cmdline-tools` / непринятых лицензий Android SDK (`flutter doctor`).
+- **Подпись release-сборки** — `build.gradle.kts` падает с понятной ошибкой при `*Release` без `android/key.properties` вместо молчаливой debug-подписи; инструкция вынесена в `docs/RELEASE.md`.
+- **Геолокация и черновики GitHub Pages** — убрано разрешение `ACCESS_FINE_LOCATION` (оставлено `ACCESS_COARSE_LOCATION` + `LocationAccuracy.low`, т.к. геолокация используется только для погоды); созданы черновики `docs/privacy.html` и `docs/delete-account.html` с пометками `TODO`.
+
 ## Blocked
+- **Release AAB native symbol stripping:** `flutter build appbundle --release` выдал `Release app bundle failed to strip debug symbols from native libraries` (`flutter doctor`: отсутствует `cmdline-tools`, не приняты Android SDK licenses). Требуются действия владельца на машине.
 
 ## Решения
 - 2026-11-20: незакоммиченная работа владельца сохранена отдельным коммитом `dde867f` в `ai/improvements`.
@@ -68,4 +73,8 @@
 - 2026-11-20: Forwarded IP — проверить, может ли клиент подделать `X-Forwarded-For`, при возможности обхода не коммитить и предложить безопасный вариант. Проверено; решение Арсена — не трогать `Dockerfile`/`FORWARDED_ALLOW_IPS`, перевести лимитер на email (10/15 мин) и отложить IP-лимит до проверки документации Render. Выполнено.
 
 ## Нужно решение
-(пусто)
+- **Лимит расходов на LLM (OpenRouter):** 3 эндпоинта вызывают `_openrouter_completion`:
+  1. `POST /api/v1/analyze_run` (`/api/v1/runs`) → `generate_coach_feedback`
+  2. `POST /api/v1/training-plan` и `POST /api/v1/generate-plan` (`/generate-plan`) → `generate_training_plan` (самый тяжёлый по токенам)
+  3. `POST /api/v1/weather` → `generate_clothing_advice` (вызывается при каждом открытии экрана погоды)
+  Предложение (не внедрялось): per-user суточный лимит (например, в БД или in-memory с UTC-сбросом): `analyze_run` 10/сут, `training-plan` 3/сут, `weather` 10/сут (или кэш советов по температуре/условиям + общий лимит 20 LLM-запросов/сут на пользователя); при превышении — детерминированный fallback (для `analyze_run`/`weather`) или `429` с `Retry-After` (для `training-plan`), плюс жёсткий лимит расходов (credit limit) в панели OpenRouter. Ждёт одобрения Арсена.
