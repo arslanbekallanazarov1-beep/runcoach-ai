@@ -251,3 +251,25 @@ __marimo__/
 # Flutter app source (the generic Python rule above ignores every lib/ directory)
 !frontend/lib/
 !frontend/lib/**
+
+# --- Data & secrets guard (AI agent setup) ---
+# Backups of any kind
+*.bak
+*.backup
+*.orig
+*~
+# Databases and their side files (*.db, *.sqlite, *.sqlite3 are covered above)
+*.db.*
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite-*
+*.sqlite3-*
+*.dump
+# Signing keys / certificates
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+**/android/key.properties
