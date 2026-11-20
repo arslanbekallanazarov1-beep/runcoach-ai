@@ -536,6 +536,26 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         saved = await self.client.get("/api/v1/training-plan")
         self.assertEqual(saved.status_code, 200)
         self.assertEqual(saved.json()["id"], plan_id)
+
+    async def test_plan_workouts_are_ordered_by_weekday_not_alphabet(self) -> None:
+        cases = {
+            ("Saturday", "Friday", "Monday", "Wednesday"):
+                ["Monday", "Wednesday", "Friday", "Saturday"],
+            ("Воскресенье", "Вторник", "Понедельник", "Четверг"):
+                ["Понедельник", "Вторник", "Четверг", "Воскресенье"],
+        }
+        for days, expected in cases.items():
+            with self.subTest(days=days):
+                created = await self._create_plan(self._plan("Plan", days=days))
+                self.assertEqual(
+                    [w["day"] for w in created.json()["weeks"][0]["workouts"]],
+                    expected,
+                )
+                saved = await self.client.get("/api/v1/training-plan")
+                self.assertEqual(
+                    [w["day"] for w in saved.json()["weeks"][0]["workouts"]],
+                    expected,
+                )
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",

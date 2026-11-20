@@ -509,6 +509,25 @@ async def create_training_plan(
     return _stored_plan_payload(plan_entity, workouts)
 
 
+_WEEKDAY_NAMES: tuple[tuple[str, ...], ...] = (
+    ("monday", "mon", "понедельник", "пн"),
+    ("tuesday", "tue", "вторник", "вт"),
+    ("wednesday", "wed", "среда", "ср"),
+    ("thursday", "thu", "четверг", "чт"),
+    ("friday", "fri", "пятница", "пт"),
+    ("saturday", "sat", "суббота", "сб"),
+    ("sunday", "sun", "воскресенье", "вс"),
+)
+_WEEKDAY_INDEX = {
+    name: index for index, names in enumerate(_WEEKDAY_NAMES) for name in names
+}
+
+
+def _weekday_sort_key(day: str) -> int:
+    """Calendar position of a day name (en/ru); unknown labels go last."""
+    return _WEEKDAY_INDEX.get(day.strip().lower(), len(_WEEKDAY_NAMES))
+
+
 def _stored_plan_payload(
     plan: TrainingPlanEntity,
     workouts: list[TrainingPlanWorkout],
@@ -544,7 +563,7 @@ def _stored_plan_payload(
                     )
                     for workout in sorted(
                         workouts_list,
-                        key=lambda item: item.day_of_week,
+                        key=lambda item: _weekday_sort_key(item.day_of_week),
                     )
                 ],
             )
