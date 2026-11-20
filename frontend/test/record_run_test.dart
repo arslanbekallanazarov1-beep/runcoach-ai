@@ -78,6 +78,47 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     service.dispose();
   });
+
+  testWidgets('accepts hh:mm:ss duration and shows unit/format hints', (
+    tester,
+  ) async {
+    final service = WorkoutHistoryService(storage: MemoryWorkoutStorage());
+    await service.load();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: const [Locale('en'), Locale('ru')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: RecordRunScreen(workoutHistory: service),
+      ),
+    );
+
+    expect(find.text('Format mm:ss or hh:mm:ss'), findsOneWidget);
+    expect(find.text('In kilometers (km)'), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const ValueKey('record-distance-input')),
+      '12.5',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('record-duration-input')),
+      '1:05:30',
+    );
+    await tester.enterText(
+      find.byKey(const ValueKey('record-heart-rate-input')),
+      '148',
+    );
+    await tester.tap(find.byKey(const ValueKey('save-run-button')));
+    await tester.pumpAndSettle();
+
+    expect(service.workouts, hasLength(1));
+    expect(service.workouts.single.timeSeconds, 3930);
+    expect(service.workouts.single.averageHeartRate, 148);
+    expect(find.text('12.50 km · 1:05:30'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
+  });
 }
 
 class _FailingStorage extends MemoryWorkoutStorage {

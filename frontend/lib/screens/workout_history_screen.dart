@@ -198,16 +198,8 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                   ],
                   if (_service.isLoaded) ...[
                     _StatsOverview(service: _service),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 20),
                   ],
-                  Text(
-                    strings.recentRuns,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(height: 8),
                   if (!_service.isLoaded)
                     const Center(child: CircularProgressIndicator())
                   else if (_service.workouts.isEmpty)
@@ -438,29 +430,14 @@ class _WorkoutCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              MaterialLocalizations.of(context)
-                                  .formatMediumDate(workout.date),
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(fontWeight: FontWeight.w700),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Алматы Маршрут • GPS Track',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodySmall
-                                  ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
+                        child: Text(
+                          MaterialLocalizations.of(context)
+                              .formatMediumDate(workout.date),
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
@@ -502,15 +479,16 @@ class _WorkoutCard extends StatelessWidget {
                 _WorkoutInfoChip(
                   icon: Icons.speed_rounded,
                   label: strings.pace,
-                  value: '${formatPace(workout.paceMinPerKm)} min/km',
+                  value: formatPace(workout.paceMinPerKm),
                   color: Colors.green,
                 ),
-                _WorkoutInfoChip(
-                  icon: Icons.terrain_rounded,
-                  label: 'Elevation',
-                  value: '+${workout.elevationGainMeters.toStringAsFixed(0)} m',
-                  color: Colors.orange,
-                ),
+                if (workout.elevationGainMeters > 0)
+                  _WorkoutInfoChip(
+                    icon: Icons.terrain_rounded,
+                    label: 'Elevation',
+                    value: '+${workout.elevationGainMeters.toStringAsFixed(0)} m',
+                    color: Colors.orange,
+                  ),
                 if (workout.averageHeartRate != null &&
                     workout.averageHeartRate! > 0)
                   _WorkoutInfoChip(

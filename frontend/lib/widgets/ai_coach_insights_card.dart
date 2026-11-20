@@ -31,16 +31,16 @@ class AiCoachInsightsCard extends StatelessWidget {
 
     if (pace > 0 && pace < 5.5 && dist >= 5) {
       return ru
-          ? '🔥 Отличная скорость на последней пробежке! Темп ${_fmt(pace)} мин/км — это зона 3–4. Сегодня добавьте лёгкий бег 30 мин для восстановления перед следующим интервальным блоком.'
-          : '🔥 Great speed on your last run! Pace ${_fmt(pace)} min/km puts you in Zone 3–4. Today, add an easy 30-min jog for recovery before your next interval block.';
+          ? '🔥 Отличная скорость на последней пробежке! Темп ${_fmt(pace)} /km — это зона 3–4. Сегодня добавьте лёгкий бег 30 мин для восстановления перед следующим интервальным блоком.'
+          : '🔥 Great speed on your last run! Pace ${_fmt(pace)} /km puts you in Zone 3–4. Today, add an easy 30-min jog for recovery before your next interval block.';
     } else if (pace >= 5.5 && pace <= 6.5) {
       return ru
-          ? '✅ Отличный темп ${_fmt(pace)} мин/км — классическая зона 2. Пульс держится стабильно. Завтра попробуйте темповую работу 4×1 км.'
-          : '✅ Solid pace ${_fmt(pace)} min/km — classic Zone 2. Heart rate is stable. Tomorrow, try 4×1 km tempo reps.';
+          ? '✅ Отличный темп ${_fmt(pace)} /km — классическая зона 2. Пульс держится стабильно. Завтра попробуйте темповую работу 4×1 км.'
+          : '✅ Solid pace ${_fmt(pace)} /km — classic Zone 2. Heart rate is stable. Tomorrow, try 4×1 km tempo reps.';
     } else if (pace > 6.5) {
       return ru
-          ? '💚 Лёгкий восстановительный бег ${_fmt(pace)} мин/км — именно то, что нужно. Организм адаптируется. Скоро можно добавить 1–2 км к длинной пробежке.'
-          : '💚 Easy recovery run at ${_fmt(pace)} min/km — exactly right. Your body is adapting. Soon you can add 1–2 km to your long run.';
+          ? '💚 Лёгкий восстановительный бег ${_fmt(pace)} /km — именно то, что нужно. Организм адаптируется. Скоро можно добавить 1–2 км к длинной пробежке.'
+          : '💚 Easy recovery run at ${_fmt(pace)} /km — exactly right. Your body is adapting. Soon you can add 1–2 km to your long run.';
     }
 
     return ru
@@ -49,8 +49,9 @@ class AiCoachInsightsCard extends StatelessWidget {
   }
 
   String _fmt(double pace) {
-    final m = pace.floor();
-    final s = ((pace - m) * 60).round();
+    final totalSeconds = (pace * 60).round();
+    final m = totalSeconds ~/ 60;
+    final s = totalSeconds % 60;
     return '$m:${s.toString().padLeft(2, '0')}';
   }
 
@@ -274,31 +275,55 @@ class HeartRateZonesChart extends StatelessWidget {
   const HeartRateZonesChart({
     required this.workouts,
     required this.isRu,
+    this.maxHr,
     super.key,
   });
 
   final List<WorkoutHistory> workouts;
   final bool isRu;
+  final int? maxHr;
 
+  /// Computes actual share of recorded workout time spent in each HR zone
+  /// (Z1–Z5) from workouts that have averageHeartRate. Uses the same % of
+  /// max HR thresholds as backend `heart_rate.py`.
   Map<String, double> _computeZones() {
-    final avgHrs = workouts
-        .map((workout) => workout.averageHeartRate)
-        .whereType<int>()
-        .where((heartRate) => heartRate > 0)
-        .map((heartRate) => heartRate.toDouble())
-        .toList();
-    if (avgHrs.isEmpty) {
+    final effectiveMaxHr =
+        (maxHr != null && maxHr! > 0) ? maxHr!.toDouble() : 195.0;
+    final secondsByZone = <String, double>{
+      'Z1': 0,
+      'Z2': 0,
+      'Z3': 0,
+      'Z4': 0,
+      'Z5': 0,
+    };
+    var totalWeight = 0.0;
+
+    for (final workout in workouts) {
+      final hr = workout.averageHeartRate;
+      if (hr == null || hr <= 0) continue;
+      final weight =
+          workout.timeSeconds > 0 ? workout.timeSeconds.toDouble() : 1.0;
+      final pct = hr / effectiveMaxHr;
+      final zoneKey = pct < 0.60
+          ? 'Z1'
+          : pct < 0.70
+              ? 'Z2'
+              : pct < 0.80
+                  ? 'Z3'
+                  : pct < 0.90
+                      ? 'Z4'
+                      : 'Z5';
+      secondsByZone[zoneKey] = secondsByZone[zoneKey]! + weight;
+      totalWeight += weight;
+    }
+
+    if (totalWeight <= 0) {
       return {'Z1': 0, 'Z2': 0, 'Z3': 0, 'Z4': 0, 'Z5': 0};
     }
-    final avgHr = avgHrs.reduce((a, b) => a + b) / avgHrs.length;
-    const maxHr = 190.0;
-    final pct = avgHr / maxHr;
-
-    if (pct < 0.6) return {'Z1': 50, 'Z2': 33, 'Z3': 12, 'Z4': 4, 'Z5': 1};
-    if (pct < 0.7) return {'Z1': 15, 'Z2': 43, 'Z3': 28, 'Z4': 12, 'Z5': 2};
-    if (pct < 0.8) return {'Z1': 8, 'Z2': 30, 'Z3': 35, 'Z4': 22, 'Z5': 5};
-    if (pct < 0.9) return {'Z1': 5, 'Z2': 15, 'Z3': 30, 'Z4': 35, 'Z5': 15};
-    return {'Z1': 3, 'Z2': 7, 'Z3': 20, 'Z4': 35, 'Z5': 35};
+    return {
+      for (final entry in secondsByZone.entries)
+        entry.key: (entry.value / totalWeight) * 100.0,
+    };
   }
 
   @override
@@ -306,16 +331,16 @@ class HeartRateZonesChart extends StatelessWidget {
     final zones = _computeZones();
 
     const zoneColors = [
-      Color(0xFF4FC3F7), // Z1 – Recovery – blue
-      Color(0xFF66BB6A), // Z2 – Aerobic – green
-      Color(0xFFFFD54F), // Z3 – Threshold – yellow
-      Color(0xFFFF8A65), // Z4 – Anaerobic – orange
-      Color(0xFFEF5350), // Z5 – Max – red
+      Color(0xFF4FC3F7), // Z1 – Very Light – blue
+      Color(0xFF66BB6A), // Z2 – Light – green
+      Color(0xFFFFD54F), // Z3 – Moderate – yellow
+      Color(0xFFFF8A65), // Z4 – Hard – orange
+      Color(0xFFEF5350), // Z5 – Maximum – red
     ];
     const zoneKeys = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5'];
     final zoneNames = isRu
-        ? ['Восстан.', 'Аэробная', 'Порого-\nвая', 'Анаэроб.', 'Максим.']
-        : ['Recovery', 'Aerobic', 'Threshold', 'Anaerobic', 'Max'];
+        ? ['Очень\nлёгкая', 'Лёгкая', 'Умерен-\nная', 'Тяжёлая', 'Макси-\nмум']
+        : ['Very Light', 'Light', 'Moderate', 'Hard', 'Maximum'];
 
     final maxVal =
         zoneKeys.map((k) => zones[k] ?? 0).reduce((a, b) => a > b ? a : b);
@@ -361,8 +386,9 @@ class HeartRateZonesChart extends StatelessWidget {
                           ),
                         ),
                         // Fill
-                        FractionallySizedBox(
-                          heightFactor: fillFraction.clamp(0.05, 1.0),
+                        if (fillFraction > 0)
+                          FractionallySizedBox(
+                            heightFactor: fillFraction.clamp(0.05, 1.0),
                           child: Container(
                             width: double.infinity,
                             decoration: BoxDecoration(

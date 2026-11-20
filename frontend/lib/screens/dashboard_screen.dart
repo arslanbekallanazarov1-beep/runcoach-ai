@@ -36,9 +36,10 @@ class DashboardScreen extends StatelessWidget {
   }
 
   String _formatPace(double pace) {
-    if (pace <= 0) return '--';
-    final minutes = pace.floor();
-    final seconds = ((pace - minutes) * 60).round();
+    if (!pace.isFinite || pace <= 0) return '--';
+    final totalSeconds = (pace * 60).round();
+    final minutes = totalSeconds ~/ 60;
+    final seconds = totalSeconds % 60;
     return '$minutes:${seconds.toString().padLeft(2, '0')}';
   }
 
@@ -238,7 +239,7 @@ class DashboardScreen extends StatelessWidget {
                                       child: _StatCard(
                                           title: strings.avgPace,
                                           value: avgPace,
-                                          subtitle: 'min/km',
+                                          subtitle: '/km',
                                           icon: Icons.speed_rounded,
                                           color: Colors.green)),
                                   const SizedBox(width: 12),
@@ -286,6 +287,10 @@ class DashboardScreen extends StatelessWidget {
                               HeartRateZonesChart(
                                 workouts: workoutHistory.workouts,
                                 isRu: isRu,
+                                maxHr: user?.maxHr ??
+                                    (user?.age != null
+                                        ? 220 - user!.age!
+                                        : null),
                               ),
                             ],
                           ),

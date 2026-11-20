@@ -16,14 +16,10 @@ int durationMinutesToSeconds(double durationMinutes) {
 }
 
 String formatPace(double paceMinutesPerKm) {
-  if (paceMinutesPerKm <= 0) return '--';
+  if (!paceMinutesPerKm.isFinite || paceMinutesPerKm <= 0) return '--';
 
-  final minutes = paceMinutesPerKm.floor();
-  final seconds = ((paceMinutesPerKm - minutes) * 60).round();
-
-  if (seconds == 0) {
-    return '$minutes min/km';
-  } else {
-    return '$minutes min $seconds sec/km';
-  }
+  final totalSeconds = (paceMinutesPerKm * 60).round();
+  final minutes = totalSeconds ~/ 60;
+  final seconds = totalSeconds % 60;
+  return '$minutes:${seconds.toString().padLeft(2, '0')} /km';
 }

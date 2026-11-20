@@ -8,7 +8,7 @@
 |---|---|---|
 | Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 53 OK |
 | `flutter analyze` | ⚠️ 1 warning (unused import) | ✅ No issues found |
-| `flutter test` | ❌ 53 passed, 2 failed | ✅ 55 passed (1 удалён с переключателем темы, +1 на миграцию токена) |
+| `flutter test` | ❌ 53 passed, 2 failed | ✅ 58 passed (+3 на визуальные фиксы) |
 | Python lint / types | не настроены | не настроены |
 
 ## Backlog
@@ -47,6 +47,8 @@
 - **Только тёмная тема (вариант b)** — `711f801`. Убран переключатель темы из `ProfileScreen`, хранение `theme_mode` из `RunCoachApp` и строки `switchToLight/switchToDark`; зафиксированы `EliteTheme.dark` и `ThemeMode.dark`. Тест переключателя явно удалён, тест восстановления локали обновлён. Проверено: `flutter analyze` чисто, `flutter test` 54/54.
 - **H2a. Хранение токена в `flutter_secure_storage`** — добавлен `flutter_secure_storage` (`^10.3.4`), введён `AuthTokenStorage` (`SecureAuthTokenStorage` / `MemoryAuthTokenStorage`), при `restoreSession()` выполняется прозрачная миграция старого plaintext-токена из `SharedPreferences` с последующим удалением.
   - **Честная пометка про Web:** на Android (Android Keystore) и iOS (Keychain) токен защищён системным хранилищем. На **Web** полноценного защищённого хранилища в браузере нет: `flutter_secure_storage_web` шифрует значение через WebCrypto, но ключ хранится в том же браузере (localStorage/IndexedDB), поэтому от XSS и локального доступа к профилю браузера это **не защищает**. Реальная защита на web потребует httpOnly cookie и/или короткого срока жизни токена.
+
+- **Визуальные дефекты (6 пунктов)** — убрано дублирование `min/km min/km` и приведён единый формат `m:ss /km` (`duration_format.dart`, `workout_history_screen.dart`, `dashboard_screen.dart`, `ai_coach_insights_card.dart`), убран дублирующийся заголовок `Recent runs`, в `RecordRunScreen` добавлены единицы (`км`, `уд/мин`), подсказки и поддержка `чч:мм:сс`, названия зон пульса на главной приведены к профилю/бэкенду (`Very Light`..`Maximum` / `Очень лёгкая`..`Максимум`), заглушка процентов зон в `HeartRateZonesChart` заменена на реальный расчёт доли времени тренировок по `averageHeartRate` и `maxHr`, убрана захардкоженная подпись «Алматы Маршрут • GPS Track» и скрыт `+0 m` при нулевом наборе высоты. Проверено: `flutter analyze` чисто, `flutter test` 58/58.
 
 ## Blocked
 

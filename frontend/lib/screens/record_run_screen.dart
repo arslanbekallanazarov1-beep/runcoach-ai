@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../services/workout_history_service.dart';
+import '../utils/duration_format.dart';
 import '../widgets/app_surface_card.dart';
 import 'analyze_run_screen.dart';
 
@@ -42,18 +43,37 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
 
   int? _parseDuration(String value) {
     final parts = value.trim().split(':');
-    if (parts.length != 2) return null;
-    final minutes = int.tryParse(parts[0]);
-    final seconds = int.tryParse(parts[1]);
-    if (minutes == null ||
-        seconds == null ||
-        minutes < 0 ||
-        seconds < 0 ||
-        seconds >= 60) {
-      return null;
+    if (parts.length == 2) {
+      final minutes = int.tryParse(parts[0]);
+      final seconds = int.tryParse(parts[1]);
+      if (minutes == null ||
+          seconds == null ||
+          minutes < 0 ||
+          seconds < 0 ||
+          seconds >= 60) {
+        return null;
+      }
+      final totalSeconds = minutes * 60 + seconds;
+      return totalSeconds > 0 ? totalSeconds : null;
     }
-    final totalSeconds = minutes * 60 + seconds;
-    return totalSeconds > 0 ? totalSeconds : null;
+    if (parts.length == 3) {
+      final hours = int.tryParse(parts[0]);
+      final minutes = int.tryParse(parts[1]);
+      final seconds = int.tryParse(parts[2]);
+      if (hours == null ||
+          minutes == null ||
+          seconds == null ||
+          hours < 0 ||
+          minutes < 0 ||
+          minutes >= 60 ||
+          seconds < 0 ||
+          seconds >= 60) {
+        return null;
+      }
+      final totalSeconds = hours * 3600 + minutes * 60 + seconds;
+      return totalSeconds > 0 ? totalSeconds : null;
+    }
+    return null;
   }
 
   Future<void> _saveRun() async {
@@ -140,6 +160,7 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
                         labelText: strings.distance,
                         suffixText: strings.kilometersShort,
                         hintText: strings.runDistanceHint,
+                        helperText: strings.runDistanceHelper,
                       ),
                       validator: (value) {
                         final distance = double.tryParse(
@@ -161,6 +182,7 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
                       decoration: InputDecoration(
                         labelText: strings.duration,
                         hintText: strings.runDurationHint,
+                        helperText: strings.runDurationHelper,
                       ),
                       validator: (value) => _parseDuration(value ?? '') == null
                           ? strings.invalidDuration
@@ -173,7 +195,9 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
                         labelText: strings.averageHeartRate,
-                        hintText: strings.optional,
+                        suffixText: strings.bpm,
+                        hintText: strings.runHeartRateHint,
+                        helperText: strings.optional,
                       ),
                       validator: (value) {
                         final text = value?.trim() ?? '';
@@ -224,7 +248,7 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
                     const SizedBox(height: 8),
                     Text(
                       '${_savedDistanceKm!.toStringAsFixed(2)} ${strings.kilometersShort} · '
-                      '${_formatDuration(_savedTimeSeconds!)}',
+                      '${formatRunDuration(_savedTimeSeconds!)}',
                       style: TextStyle(color: colorScheme.onPrimaryContainer),
                     ),
                     const SizedBox(height: 16),
@@ -263,12 +287,5 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
         ),
       ),
     );
-  }
-
-  String _formatDuration(int seconds) {
-    final minutes = seconds ~/ 60;
-    final remainder = seconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:'
-        '${remainder.toString().padLeft(2, '0')}';
   }
 }

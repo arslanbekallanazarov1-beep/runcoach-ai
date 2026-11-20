@@ -113,4 +113,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     service.dispose();
   });
+
+  testWidgets(
+      'renders single Recent runs header, unified m:ss /km pace, and hides fake route or zero elevation',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = WorkoutHistoryService(storage: MemoryWorkoutStorage());
+    await service.load();
+    await service.addWorkout(distanceKm: 5, timeSeconds: 1800);
+
+    await tester.pumpWidget(_historyApp(service));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recent runs'), findsOneWidget);
+    expect(find.text('6:00 /km'), findsWidgets);
+    expect(find.textContaining('min/km'), findsNothing);
+    expect(find.text('Алматы Маршрут • GPS Track'), findsNothing);
+    expect(find.text('+0 m'), findsNothing);
+
+    await service.addWorkout(
+      distanceKm: 10,
+      timeSeconds: 3300,
+      elevationGainMeters: 120,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('+120 m'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
+  });
 }

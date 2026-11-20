@@ -461,8 +461,13 @@ class AppStrings {
       ? 'Введите фактическую дистанцию и время после пробежки.'
       : 'Enter the actual distance and time after your run.';
   String get runDistanceHint => isRussian ? 'Например, 5,2' : 'e.g. 5.2';
+  String get runDistanceHelper => isRussian ? 'В километрах (км)' : 'In kilometers (km)';
   String get runDurationHint =>
-      isRussian ? 'ММ:СС, например 30:00' : 'MM:SS, e.g. 30:00';
+      isRussian ? '30:00 или 1:05:30' : '30:00 or 1:05:30';
+  String get runDurationHelper => isRussian
+      ? 'Формат мм:сс или чч:мм:сс'
+      : 'Format mm:ss or hh:mm:ss';
+  String get runHeartRateHint => isRussian ? 'Например, 145' : 'e.g. 145';
   String get saveRun => isRussian ? 'Сохранить пробежку' : 'Save run';
   String get saving => isRussian ? 'Сохраняем…' : 'Saving…';
   String get optional => isRussian ? 'Необязательно' : 'Optional';
