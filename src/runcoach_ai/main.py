@@ -437,7 +437,16 @@ async def delete_profile(
     user: User = Depends(get_current_user),
 ) -> dict[str, str]:
     """Delete current user account and all associated data (Google Play requirement)."""
-    # Delete any training plans explicitly
+    # Delete plan workouts and training plans explicitly so no orphans remain
+    # even on SQLite databases where bulk DELETE bypasses ORM cascades.
+    plan_ids_subquery = select(TrainingPlanEntity.id).where(
+        TrainingPlanEntity.user_id == user.id
+    )
+    await session.execute(
+        delete(TrainingPlanWorkout).where(
+            TrainingPlanWorkout.plan_id.in_(plan_ids_subquery)
+        )
+    )
     await session.execute(
         delete(TrainingPlanEntity).where(TrainingPlanEntity.user_id == user.id)
     )

@@ -144,6 +144,10 @@ class GearTrackerService extends ChangeNotifier {
     await _save(updated, _selectedShoeId == shoeId ? null : _selectedShoeId);
   }
 
+  Future<void> clear() async {
+    await _save(const [], null);
+  }
+
   RunningShoes? _findShoe(String? id) {
     if (id == null) return null;
     for (final shoe in _shoes) {

@@ -226,6 +226,11 @@ class WorkoutHistoryService extends ChangeNotifier {
     if (notify) notifyListeners();
   }
 
+  Future<void> clear() async {
+    await _save(const []);
+    _isSyncedWithServer = false;
+  }
+
   Future<List<RunHistoryItem>?> _fetchRemoteRuns() async {
     final historyApi = _historyApi;
     if (historyApi == null) return null;

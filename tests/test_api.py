@@ -4,7 +4,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from runcoach_ai.database import Base
+from runcoach_ai.database import Base, enable_sqlite_foreign_keys
 from runcoach_ai.main import app
 from runcoach_ai.rule_engine import RuleEngineResult
 from runcoach_ai.main import get_session
@@ -32,6 +32,7 @@ class LoginRateLimiterTests(unittest.TestCase):
 class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self) -> None:
         self.engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        enable_sqlite_foreign_keys(self.engine)
         async with self.engine.begin() as connection:
             await connection.run_sync(Base.metadata.create_all)
         self.session_factory = async_sessionmaker(self.engine, expire_on_commit=False)
@@ -612,6 +613,39 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
             json={"email": "someone-else@example.com", "password": "whatever-1"},
         )
         self.assertEqual(other.status_code, 401)
+
+    async def test_delete_profile_removes_user_runs_plans_and_workouts(self) -> None:
+        from sqlalchemy import select, text
+        from runcoach_ai.models import Run, RunAnalysis, TrainingPlanEntity, TrainingPlanWorkout
+
+        async with self.session_factory() as session:
+            fk_enabled = await session.scalar(text("PRAGMA foreign_keys"))
+            self.assertEqual(fk_enabled, 1)
+
+        created_plan = await self._create_plan(self._plan("Plan to delete", days=("Monday", "Wednesday")))
+        self.assertEqual(created_plan.status_code, 200)
+
+        with patch(
+            "runcoach_ai.main.generate_coach_feedback",
+            new_callable=AsyncMock,
+            return_value="Good run.",
+        ):
+            created_run = await self.client.post(
+                "/api/v1/analyze_run",
+                json={"distance_km": 5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            )
+        self.assertEqual(created_run.status_code, 200)
+
+        deleted = await self.client.delete("/api/v1/profile")
+        self.assertEqual(deleted.status_code, 200)
+        self.assertEqual(deleted.json(), {"status": "deleted"})
+
+        async with self.session_factory() as session:
+            self.assertEqual((await session.scalars(select(User))).all(), [])
+            self.assertEqual((await session.scalars(select(Run))).all(), [])
+            self.assertEqual((await session.scalars(select(RunAnalysis))).all(), [])
+            self.assertEqual((await session.scalars(select(TrainingPlanEntity))).all(), [])
+            self.assertEqual((await session.scalars(select(TrainingPlanWorkout))).all(), [])
 
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(

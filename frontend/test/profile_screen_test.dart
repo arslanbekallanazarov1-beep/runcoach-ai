@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:runcoach_ai/models/auth_user.dart';
 import 'package:runcoach_ai/screens/profile_screen.dart';
 import 'package:runcoach_ai/services/auth_service.dart';
+import 'package:runcoach_ai/services/gear_tracker_service.dart';
 import 'package:runcoach_ai/services/workout_history_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -171,5 +172,77 @@ void main() {
     expect(loggedOut, isFalse);
 
     service.close();
+  });
+
+  testWidgets(
+      'confirming account deletion clears local data and exits without logout prompt',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+
+    var deleteCalled = false;
+    final service = AuthService(
+      client: MockClient((request) async {
+        if (request.method == 'DELETE' &&
+            request.url.path == '/api/v1/profile') {
+          deleteCalled = true;
+          return http.Response('{"status":"deleted"}', 200);
+        }
+        return http.Response(jsonEncode({'zones': []}), 200);
+      }),
+      baseUrl: 'http://localhost:8000',
+    );
+
+    final workoutStorage = MemoryWorkoutStorage();
+    final workoutHistory = WorkoutHistoryService(storage: workoutStorage);
+    await workoutHistory.load();
+    await workoutHistory.addWorkout(distanceKm: 5, timeSeconds: 1800);
+
+    final gearStorage = MemoryGearStorage();
+    final gearTracker = GearTrackerService(storage: gearStorage);
+    await gearTracker.load();
+    await gearTracker.addShoe(name: 'Pegasus 41', startingKilometers: 50);
+
+    var logoutPromptCalled = false;
+    var accountDeletedCalled = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ProfileScreen(
+          user: const AuthUser(
+            id: 'test-user',
+            email: 'test@example.com',
+            firstName: 'Test',
+            lastName: 'Runner',
+          ),
+          authService: service,
+          workoutHistory: workoutHistory,
+          gearTracker: gearTracker,
+          onUserUpdated: (_) {},
+          languageCode: 'en',
+          onLocaleChanged: (_) {},
+          onLogout: () async => logoutPromptCalled = true,
+          onAccountDeleted: () async => accountDeletedCalled = true,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('delete-account-button')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete account'));
+    await tester.pumpAndSettle();
+
+    expect(deleteCalled, isTrue);
+    expect(accountDeletedCalled, isTrue);
+    expect(logoutPromptCalled, isFalse);
+    expect(workoutHistory.workouts, isEmpty);
+    expect(workoutStorage.value, '[]');
+    expect(gearTracker.shoes, isEmpty);
+    expect(tester.takeException(), isNull);
+
+    service.close();
+    workoutHistory.dispose();
+    gearTracker.dispose();
   });
 }

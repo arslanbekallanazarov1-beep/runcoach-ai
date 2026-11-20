@@ -316,6 +316,7 @@ class _RunCoachHomeState extends State<_RunCoachHome> {
             languageCode: widget.languageCode,
             onLocaleChanged: widget.onLocaleChanged,
             onLogout: () => _showLogoutConfirmation(context),
+            onAccountDeleted: () async => widget.onLogout(),
             workoutHistory: widget.workoutHistory,
             gearTracker: widget.gearTracker,
           ),

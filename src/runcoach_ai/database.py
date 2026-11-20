@@ -1,8 +1,8 @@
 import os
 
-from sqlalchemy import inspect, make_url, text
+from sqlalchemy import event, inspect, make_url, text
 from sqlalchemy.engine import Connection
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase
 
 
@@ -30,10 +30,23 @@ def normalize_database_url(database_url: str) -> str:
         return default_url
 
 
+def enable_sqlite_foreign_keys(target_engine: AsyncEngine) -> None:
+    """Ensure SQLite enforces ON DELETE CASCADE on every connection."""
+    @event.listens_for(target_engine.sync_engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA foreign_keys=ON")
+        finally:
+            cursor.close()
+
+
 DATABASE_URL = normalize_database_url(
     os.getenv("DATABASE_URL") or "sqlite+aiosqlite:///./runcoach.db"
 )
 engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
+if DATABASE_URL.startswith("sqlite"):
+    enable_sqlite_foreign_keys(engine)
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

@@ -20,6 +20,7 @@ class ProfileScreen extends StatefulWidget {
     required this.onLocaleChanged,
     required this.onLogout,
     required this.workoutHistory,
+    this.onAccountDeleted,
     this.gearTracker,
     super.key,
   });
@@ -30,6 +31,7 @@ class ProfileScreen extends StatefulWidget {
   final String languageCode;
   final ValueChanged<Locale> onLocaleChanged;
   final Future<void> Function() onLogout;
+  final Future<void> Function()? onAccountDeleted;
   final WorkoutHistoryService workoutHistory;
   final GearTrackerService? gearTracker;
 
@@ -323,7 +325,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _isDeletingAccount = true);
     try {
       await widget.authService.deleteAccount();
-      await widget.onLogout();
+      await widget.workoutHistory.clear();
+      await widget.gearTracker?.clear();
+      await (widget.onAccountDeleted ?? widget.onLogout)();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
