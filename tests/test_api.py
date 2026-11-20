@@ -477,6 +477,54 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(uncompleted_response.json()["completed"])
         self.assertIsNone(uncompleted_response.json()["completed_at"])
 
+    async def _create_plan(self, plan) -> httpx.Response:
+        with patch(
+            "runcoach_ai.main.generate_training_plan",
+            new_callable=AsyncMock,
+            return_value=plan,
+        ):
+            return await self.client.post(
+                "/api/v1/training-plan",
+                json={
+                    "goal": "Half marathon",
+                    "fitness_level": "beginner",
+                    "timeline_weeks": 1,
+                    "language": "en",
+                },
+            )
+
+    @staticmethod
+    def _plan(title: str, days=("Monday",), duration: int = 30):
+        from runcoach_ai.ai_service import PlanWeek, PlanWorkout, TrainingPlan
+
+        workouts = [
+            PlanWorkout.model_construct(
+                day=day,
+                title=f"{day} run",
+                description="Easy.",
+                duration_minutes=duration,
+            )
+            for day in days
+        ]
+        return TrainingPlan.model_construct(
+            title=title,
+            overview="Overview.",
+            weeks=[PlanWeek.model_construct(week=1, focus="Base", workouts=workouts)],
+        )
+
+    async def test_failed_plan_replacement_keeps_existing_plan(self) -> None:
+        first = await self._create_plan(self._plan("Original plan"))
+        self.assertEqual(first.status_code, 200)
+
+        # duration_minutes=0 violates the DB CHECK constraint, so inserting the
+        # replacement plan fails after the old plan would have been deleted.
+        broken = self._plan("Broken plan", duration=0)
+        with self.assertRaises(Exception):
+            await self._create_plan(broken)
+
+        saved = await self.client.get("/api/v1/training-plan")
+        self.assertEqual(saved.status_code, 200)
+        self.assertEqual(saved.json()["title"], "Original plan")
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",

@@ -465,7 +465,9 @@ async def create_training_plan(
             )
         )
         await session.delete(existing_plan)
-        await session.commit()
+        # No commit here: deleting the old plan and inserting the new one must be
+        # a single transaction, otherwise a failed insert leaves the user with no plan.
+        await session.flush()
 
     plan_entity = TrainingPlanEntity(
         user_id=user.id,
