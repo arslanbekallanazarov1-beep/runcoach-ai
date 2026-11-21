@@ -117,7 +117,7 @@ class RunAnalysisService {
             headers: await _headers(),
             body: jsonEncode(payload),
           )
-          .timeout(const Duration(seconds: 35));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw RunAnalysisException(
         RunAnalysisError.connection,
@@ -164,7 +164,7 @@ class RunAnalysisService {
     try {
       response = await _client
           .get(uri, headers: await _headers())
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw RunAnalysisException(
         RunAnalysisError.historyConnection,
@@ -212,7 +212,7 @@ class RunAnalysisService {
     try {
       response = await _client
           .delete(uri, headers: await _headers())
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw RunAnalysisException(
         RunAnalysisError.deleteConnection,

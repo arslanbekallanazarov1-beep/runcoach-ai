@@ -66,4 +66,42 @@ void main() {
     service.dispose();
     api.close();
   });
+
+  test('removes synced workout locally when server returns 404', () async {
+    final api = RunAnalysisService(
+      client: MockClient((request) async {
+        if (request.method == 'GET') {
+          return http.Response(
+            jsonEncode({
+              'runs': [
+                {
+                  'id': 'stale-server-run',
+                  'date': '2026-11-21T10:00:00Z',
+                  'distance_km': 6.0,
+                  'time_seconds': 2100,
+                  'pace': '5:50',
+                  'avg_hr': 148,
+                  'rpe': 5,
+                },
+              ],
+            }),
+            200,
+          );
+        }
+        return http.Response('{"detail":"Run not found."}', 404);
+      }),
+      baseUrl: 'http://localhost:8000',
+    );
+    final storage = MemoryWorkoutStorage();
+    final service = WorkoutHistoryService(storage: storage, historyApi: api);
+    await service.load();
+    expect(service.workouts, hasLength(1));
+
+    await service.removeWorkout('stale-server-run');
+
+    expect(service.workouts, isEmpty);
+    expect(storage.value, '[]');
+    service.dispose();
+    api.close();
+  });
 }

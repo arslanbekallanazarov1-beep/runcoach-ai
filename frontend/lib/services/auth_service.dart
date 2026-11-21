@@ -165,7 +165,7 @@ class AuthService {
             headers: await _headers(),
             body: jsonEncode(payload),
           )
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw AuthException('Could not reach the RunCoach server.', cause: error);
     }
@@ -204,7 +204,7 @@ class AuthService {
             Uri.parse('$_baseUrl/api/v1/heart-rate-zones'),
             headers: await _headers(),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw AuthException('Could not load heart rate zones.', cause: error);
     }
@@ -251,7 +251,7 @@ class AuthService {
             Uri.parse('$_baseUrl/api/v1/profile'),
             headers: await _headers(),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw AuthException(
         'Could not connect to server to delete account.',
@@ -300,7 +300,7 @@ class AuthService {
             headers: const {'Content-Type': 'application/json'},
             body: jsonEncode(payload),
           )
-          .timeout(const Duration(seconds: 20));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw AuthException('Could not reach the RunCoach server.', cause: error);
     }

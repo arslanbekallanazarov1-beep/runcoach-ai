@@ -201,7 +201,15 @@ class WorkoutHistoryService extends ChangeNotifier {
       }
     }
     if (workout?.isSynced == true && _historyApi != null) {
-      await _historyApi!.deleteRun(id);
+      try {
+        await _historyApi!.deleteRun(id);
+      } on RunAnalysisException catch (error) {
+        // If the run is already missing on the server (e.g. after a Render Free
+        // restart/redeploy or prior deletion), still remove it locally.
+        if (error.statusCode != 404 && error.statusCode != 422) {
+          rethrow;
+        }
+      }
     }
     final updated = _workouts.where((w) => w.id != id).toList();
     if (updated.length == _workouts.length) return;

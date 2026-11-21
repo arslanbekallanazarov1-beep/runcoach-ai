@@ -66,7 +66,7 @@ class TrainingPlanService {
             Uri.parse('$_baseUrl/api/v1/training-plan'),
             headers: await _headers(),
           )
-          .timeout(const Duration(seconds: 15)),
+          .timeout(const Duration(seconds: 65)),
     );
     if (response.statusCode == 404) return null;
     if (response.statusCode < 200 || response.statusCode >= 300) {
@@ -89,7 +89,7 @@ class TrainingPlanService {
             headers: await _headers(),
             body: jsonEncode({'completed': completed}),
           )
-          .timeout(const Duration(seconds: 15)),
+          .timeout(const Duration(seconds: 65)),
     );
     if (response.statusCode < 200 || response.statusCode >= 300) {
       throw _httpException(response);

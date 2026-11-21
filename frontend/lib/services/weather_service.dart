@@ -39,7 +39,7 @@ class WeatherService {
               'language': language,
             }),
           )
-          .timeout(const Duration(seconds: 15));
+          .timeout(const Duration(seconds: 65));
     } on Exception catch (error) {
       throw WeatherServiceException(cause: error);
     }
