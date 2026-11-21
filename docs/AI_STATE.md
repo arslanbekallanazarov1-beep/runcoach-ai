@@ -8,17 +8,16 @@
 |---|---|---|
 | Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 55 OK (+1 на суточные лимиты LLM 3/10/10) |
 | `flutter analyze` | ⚠️ 1 warning (unused import) | ✅ No issues found |
-| `flutter test` | ❌ 53 passed, 2 failed | ✅ 65 passed (+2 GPS RecordRun, +1 KZ Routes, +1 narrow-screen Dashboard) |
+| `flutter test` | ❌ 53 passed, 2 failed | ✅ 66 passed (+1 на wake-up hint и Privacy Policy dialog) |
 | Python lint / types | не настроены | не настроены |
 
 ## Backlog
 
 ### HIGH
-- **H9. Оставшиеся неиспользуемые экраны/виджеты во `frontend/lib/` (0 импортов в приложении):** `screens/gear_tracker_screen.dart` (307 строк), `screens/challenges_screen.dart` (151 строка), `widgets/elite_metric_card.dart` (208 строк), `theme/app_theme.dart`. (`maps_screen.dart` и `elevation_profile_card.dart` подключены в `ce68902`.)
+- **H9. Неиспользуемый экран `screens/gear_tracker_screen.dart` (307 строк):** оставлен, т.к. покрыт `test/gear_tracker_test.dart`; остальные 6 мёртвых файлов удалены.
 - **H7. IP-лимит отложен: нужно проверить по документации Render, как формируется `X-Forwarded-For`; риск: блокировка входа чужому email.** Сейчас `/login` лимитируется только по email (10 неудач / 15 мин).
 - **H2b. JWT без отзыва, срок 30 дней.** `auth_service.py:38,72-117`. Логаут/смена пароля не инвалидирует токен.
 - **H3. Два конфиг-слоя, мёртвый код** (`settings.py`, `llm_client.py` не используются; `os.getenv` напрямую в `ai_service.py:114,121`, `auth_service.py:23`, `database.py:34`, `main.py:234`; `LLM_PROVIDER` в docker-compose никто не читает). Отложено по указанию Арсена.
-- **H4. Мёртвый корневой `database.py` и пустая `app/`.** Отложено по указанию Арсена (п.5).
 - **H5. Схема БД через ALTER TABLE на старте** (`src/runcoach_ai/database.py:44-141`); создание `training_plans` вложено под `if "runs" in tables` (82-83). Решение Арсена: Alembic — отдельной задачей позже.
 - **H6. `list_runs` пересчитывает метрики без `max_hr` пользователя** (`main.py` list_runs vs analyze_run).
 
@@ -59,7 +58,9 @@
 - **Маршруты мегаполисов Казахстана** — `ce68902`. `MapsScreen` и `ElevationProfileChart` подключены с главной (`DashboardScreen`), добавлены маршруты Алматы, Астаны и Шымкента в стиле `EliteColors`. Проверено: `maps_screen_test` OK.
 - **Удаление пробежек в истории + Render Free таймауты** — `76d366b`. `WorkoutHistoryService.removeWorkout` теперь не падает при `404/422` от сервера (удаляет устаревшую запись локально); таймауты всех HTTP-сервисов увеличены до 65s под cold start Render Free.
 - **Интерактивная карта маршрутов КЗ (`flutter_map` + OpenStreetMap)** — `c80ad09`. Вместо абстрактной линии в `MapsScreen` подключена настоящая карта с названиями улиц, парков и рек, зумом/панорамированием и реальными GPS-координатами маршрутов Алматы, Астаны и Шымкента.
-- **Минималистичные зоны пульса только в Профиле** — убран дубль блока «Зоны пульса» с `DashboardScreen`, `HeartRateZonesDisplay` в `ProfileScreen` сделан компактным в стиле `EliteColors`. Проверено: `flutter analyze` чисто, `flutter test` 65/65.
+- **Минималистичные зоны пульса только в Профиле** — `4ce027e`. Убран дубль блока «Зоны пульса» с `DashboardScreen`, `HeartRateZonesDisplay` в `ProfileScreen` сделан компактным в стиле `EliteColors`. Проверено: `flutter analyze` чисто, `flutter test` 65/65.
+- **Render Free wake-up hint + Privacy Policy в приложении** — `244e744`. На `AuthScreen` после 5с ожидания показывается подсказка пробуждения сервера + обработка 429; добавлен диалог Privacy Policy на `AuthScreen` и `ProfileScreen`. Проверено: `auth_screen_test` 2/2.
+- **Чистка мёртвого кода (H4, M8, часть H9)** — удалены 6 неиспользуемых файлов с 0 ссылками (`database.py`, `app_theme.dart`, `elite_metric_card.dart`, `challenges_screen.dart`, `local_challenge.dart`, `pacemaker_duel.dart`). Проверено: backend 55/55, `flutter analyze` чисто, `flutter test` 66/66.
 
 ## Blocked
 (пусто)
