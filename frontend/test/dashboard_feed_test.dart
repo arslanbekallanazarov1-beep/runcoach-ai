@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:runcoach_ai/models/auth_user.dart';
 import 'package:runcoach_ai/screens/dashboard_screen.dart';
 import 'package:runcoach_ai/services/workout_history_service.dart';
 
@@ -37,52 +36,6 @@ void main() {
     workoutHistory.dispose();
   });
 
-  testWidgets('computes real HR zone percentages with unified zone names', (
-    tester,
-  ) async {
-    await tester.binding.setSurfaceSize(const Size(800, 1200));
-    addTearDown(() => tester.binding.setSurfaceSize(null));
-    final workoutHistory = WorkoutHistoryService(
-      storage: MemoryWorkoutStorage(),
-    );
-    await workoutHistory.load();
-    await workoutHistory.addWorkout(
-      distanceKm: 5,
-      timeSeconds: 1800,
-      averageHeartRate: 150, // 75% of 200 -> Z3 Moderate
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        supportedLocales: const [Locale('en'), Locale('ru')],
-        localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: DashboardScreen(
-          languageCode: 'en',
-          workoutHistory: workoutHistory,
-          user: const AuthUser(
-            id: 'u1',
-            email: 'a@b.c',
-            firstName: 'A',
-            lastName: 'B',
-            maxHr: 200,
-          ),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-
-    expect(find.text('Very Light'), findsOneWidget);
-    expect(find.text('Light'), findsOneWidget);
-    expect(find.text('Moderate'), findsOneWidget);
-    expect(find.text('Hard'), findsOneWidget);
-    expect(find.text('Maximum'), findsOneWidget);
-    expect(find.text('100%'), findsOneWidget);
-    expect(find.text('0%'), findsNWidgets(4));
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    workoutHistory.dispose();
-  });
-
   testWidgets('renders without layout overflow on narrow 360dp phone screens', (
     tester,
   ) async {
@@ -112,6 +65,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('dashboard-kz-routes')), findsOneWidget);
+    expect(find.text('Heart Rate Zones'), findsNothing);
     expect(tester.takeException(), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());

@@ -57,7 +57,9 @@
 - **Суточные лимиты LLM (3 плана / 10 анализов / 10 погода)** — `23dd5b8`. Реализован `DailyLLMQuota` (`src/runcoach_ai/llm_quota.py`) без изменения схемы БД (базовый подсчёт по `training_plans.created_at` и `runs.date` за UTC-сутки + in-memory счётчик для замен планов, legacy `/generate-plan` и погоды). При превышении — `429` + `Retry-After`. Во Flutter обработан `429` понятными RU/EN сообщениями для планов, анализа пробежки и погоды. Проверено: backend 55/55, `flutter analyze` чисто, `flutter test` 61/61.
 - **Живой GPS Record Run** — `eaba5fe`. Добавлен GPS-трекер по кнопке Старт/Пауза/Продолжить/Финиш (без фейковой дистанции) + переключатель «Вручную» для зала; возвращён `ACCESS_FINE_LOCATION`. Проверено: `record_run_test` 5/5.
 - **Маршруты мегаполисов Казахстана** — `ce68902`. `MapsScreen` и `ElevationProfileChart` подключены с главной (`DashboardScreen`), добавлены маршруты Алматы, Астаны и Шымкента в стиле `EliteColors`. Проверено: `maps_screen_test` OK.
-- **H8 + дизайн `DashboardScreen` + M7** — исправлены оба `RenderFlex overflow` на экранах 360–400dp, заменены сырые `Colors.*` на `EliteColors`, убран захардкоженный фолбэк имени «Арысланбек», удалены неиспользуемые строки друзей (`M7`). Проверено: `flutter analyze` чисто, `flutter test` 65/65.
+- **Удаление пробежек в истории + Render Free таймауты** — `76d366b`. `WorkoutHistoryService.removeWorkout` теперь не падает при `404/422` от сервера (удаляет устаревшую запись локально); таймауты всех HTTP-сервисов увеличены до 65s под cold start Render Free.
+- **Интерактивная карта маршрутов КЗ (`flutter_map` + OpenStreetMap)** — `c80ad09`. Вместо абстрактной линии в `MapsScreen` подключена настоящая карта с названиями улиц, парков и рек, зумом/панорамированием и реальными GPS-координатами маршрутов Алматы, Астаны и Шымкента.
+- **Минималистичные зоны пульса только в Профиле** — убран дубль блока «Зоны пульса» с `DashboardScreen`, `HeartRateZonesDisplay` в `ProfileScreen` сделан компактным в стиле `EliteColors`. Проверено: `flutter analyze` чисто, `flutter test` 65/65.
 
 ## Blocked
 (пусто)

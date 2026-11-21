@@ -5,7 +5,6 @@ import '../models/auth_user.dart';
 import '../models/workout_history.dart';
 import '../services/workout_history_service.dart';
 import '../theme/elite_theme.dart';
-import '../widgets/ai_coach_insights_card.dart';
 import '../widgets/app_surface_card.dart';
 import 'analyze_run_screen.dart';
 import 'maps_screen.dart';
@@ -314,50 +313,10 @@ class DashboardScreen extends StatelessWidget {
                                           color: EliteColors.statusInfo)),
                                 ],
                               ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ),
-                      if (workoutHistory.workouts.any((workout) =>
-                          workout.averageHeartRate != null &&
-                          workout.averageHeartRate! > 0)) ...[
-                        const SizedBox(height: 14),
-                        AppSurfaceCard(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  const Icon(
-                                    Icons.favorite_rounded,
-                                    size: 20,
-                                    color: EliteColors.statusError,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    isRu ? 'Зоны пульса' : 'Heart Rate Zones',
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 16),
-                              HeartRateZonesChart(
-                                workouts: workoutHistory.workouts,
-                                isRu: isRu,
-                                maxHr: user?.maxHr ??
-                                    (user?.age != null
-                                        ? 220 - user!.age!
-                                        : null),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
                       const SizedBox(height: 14),
                       AppSurfaceCard(
                         child: Column(
