@@ -464,8 +464,19 @@ class AppStrings {
   // Record Run
   String get recordRun => isRussian ? 'Запись пробежки' : 'Record Run';
   String get recordRunSubtitle => isRussian
-      ? 'Введите фактическую дистанцию и время после пробежки.'
-      : 'Enter the actual distance and time after your run.';
+      ? 'Запишите пробежку по GPS или введите данные вручную.'
+      : 'Track your run with GPS or enter details manually.';
+  String get recordModeGps => isRussian ? 'GPS-трекер' : 'GPS Tracker';
+  String get recordModeManual => isRussian ? 'Вручную' : 'Manual';
+  String get gpsLocationDisabled => isRussian
+      ? 'Геолокация выключена. Включите GPS или выберите ввод вручную.'
+      : 'Location services are disabled. Enable GPS or switch to Manual.';
+  String get gpsPermissionDenied => isRussian
+      ? 'Нет доступа к геолокации. Разрешите GPS или выберите ввод вручную.'
+      : 'Location permission denied. Allow GPS or switch to Manual.';
+  String get gpsNoMovement => isRussian
+      ? 'GPS не зафиксировал дистанцию. Для беговой дорожки используйте режим «Вручную».'
+      : 'No GPS distance recorded. For treadmill runs, switch to Manual mode.';
   String get runDistanceHint => isRussian ? 'Например, 5,2' : 'e.g. 5.2';
   String get runDistanceHelper => isRussian ? 'В километрах (км)' : 'In kilometers (km)';
   String get runDurationHint =>

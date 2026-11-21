@@ -1,10 +1,16 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 
 import '../l10n/app_strings.dart';
 import '../services/workout_history_service.dart';
+import '../theme/elite_theme.dart';
 import '../utils/duration_format.dart';
 import '../widgets/app_surface_card.dart';
 import 'analyze_run_screen.dart';
+
+enum RunRecordingState { idle, running, paused }
 
 class RecordRunScreen extends StatefulWidget {
   const RecordRunScreen({
@@ -12,11 +18,15 @@ class RecordRunScreen extends StatefulWidget {
     super.key,
     this.onFinishedHome,
     this.tokenProvider,
+    this.locationStreamProvider,
   });
 
   final WorkoutHistoryService workoutHistory;
   final VoidCallback? onFinishedHome;
   final Future<String?> Function()? tokenProvider;
+
+  /// Optional GPS stream override for tests without device hardware.
+  final Stream<Position>? locationStreamProvider;
 
   @override
   State<RecordRunScreen> createState() => _RecordRunScreenState();
@@ -28,6 +38,14 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
   final _durationController = TextEditingController();
   final _heartRateController = TextEditingController();
 
+  bool _manualMode = false;
+  RunRecordingState _recordingState = RunRecordingState.idle;
+  int _elapsedSeconds = 0;
+  double _gpsDistanceKm = 0.0;
+  Position? _lastPosition;
+  Timer? _timer;
+  StreamSubscription<Position>? _positionSub;
+
   bool _isSaving = false;
   String? _error;
   double? _savedDistanceKm;
@@ -35,10 +53,128 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
 
   @override
   void dispose() {
+    _timer?.cancel();
+    _positionSub?.cancel();
     _distanceController.dispose();
     _durationController.dispose();
     _heartRateController.dispose();
     super.dispose();
+  }
+
+  double get _livePaceMinPerKm {
+    if (_gpsDistanceKm < 0.01 || _elapsedSeconds <= 0) return 0;
+    return (_elapsedSeconds / 60.0) / _gpsDistanceKm;
+  }
+
+  Future<void> _startGpsRun() async {
+    final strings = AppStrings.of(context);
+    setState(() {
+      _error = null;
+      _savedDistanceKm = null;
+      _savedTimeSeconds = null;
+    });
+
+    if (widget.locationStreamProvider == null) {
+      final enabled = await Geolocator.isLocationServiceEnabled();
+      if (!enabled) {
+        if (mounted) setState(() => _error = strings.gpsLocationDisabled);
+        return;
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        if (mounted) setState(() => _error = strings.gpsPermissionDenied);
+        return;
+      }
+    }
+
+    _timer?.cancel();
+    unawaited(_positionSub?.cancel());
+    _positionSub = null;
+
+    setState(() {
+      _recordingState = RunRecordingState.running;
+      _elapsedSeconds = 0;
+      _gpsDistanceKm = 0.0;
+      _lastPosition = null;
+    });
+
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _elapsedSeconds++);
+    });
+
+    final stream = widget.locationStreamProvider ??
+        Geolocator.getPositionStream(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            distanceFilter: 5,
+          ),
+        );
+
+    _positionSub = stream.listen(
+      (position) {
+        if (!mounted || _recordingState != RunRecordingState.running) return;
+        final prev = _lastPosition;
+        if (prev != null) {
+          final meters = Geolocator.distanceBetween(
+            prev.latitude,
+            prev.longitude,
+            position.latitude,
+            position.longitude,
+          );
+          // Ignore GPS jitter (<2m) and impossible teleport spikes (>200m/sample).
+          if (meters >= 2.0 && meters < 200.0) {
+            setState(() => _gpsDistanceKm += meters / 1000.0);
+          }
+        }
+        _lastPosition = position;
+      },
+      onError: (_) {
+        if (mounted) setState(() => _error = strings.gpsLocationDisabled);
+      },
+    );
+  }
+
+  void _pauseGpsRun() {
+    _timer?.cancel();
+    _timer = null;
+    _positionSub?.pause();
+    setState(() => _recordingState = RunRecordingState.paused);
+  }
+
+  void _resumeGpsRun() {
+    _timer?.cancel();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _elapsedSeconds++);
+    });
+    _positionSub?.resume();
+    setState(() => _recordingState = RunRecordingState.running);
+  }
+
+  Future<void> _finishGpsRun() async {
+    final strings = AppStrings.of(context);
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_positionSub?.cancel());
+    _positionSub = null;
+
+    final elapsed = _elapsedSeconds;
+    final distance = _gpsDistanceKm;
+
+    setState(() {
+      _recordingState = RunRecordingState.idle;
+      _lastPosition = null;
+    });
+
+    if (distance < 0.01 || elapsed <= 0) {
+      setState(() => _error = strings.gpsNoMovement);
+      return;
+    }
+
+    await _persistRun(distanceKm: distance, timeSeconds: elapsed);
   }
 
   int? _parseDuration(String value) {
@@ -76,13 +212,24 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
     return null;
   }
 
-  Future<void> _saveRun() async {
+  Future<void> _saveManualRun() async {
     if (!_formKey.currentState!.validate()) return;
     final distanceKm =
         double.parse(_distanceController.text.trim().replaceAll(',', '.'));
     final timeSeconds = _parseDuration(_durationController.text)!;
     final heartRate = int.tryParse(_heartRateController.text.trim());
+    await _persistRun(
+      distanceKm: distanceKm,
+      timeSeconds: timeSeconds,
+      averageHeartRate: heartRate,
+    );
+  }
 
+  Future<void> _persistRun({
+    required double distanceKm,
+    required int timeSeconds,
+    int? averageHeartRate,
+  }) async {
     setState(() {
       _isSaving = true;
       _error = null;
@@ -92,7 +239,7 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
       await widget.workoutHistory.addWorkout(
         distanceKm: distanceKm,
         timeSeconds: timeSeconds,
-        averageHeartRate: heartRate,
+        averageHeartRate: averageHeartRate,
       );
       if (!mounted) return;
       setState(() {
@@ -112,6 +259,8 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
     setState(() {
       _savedDistanceKm = null;
       _savedTimeSeconds = null;
+      _elapsedSeconds = 0;
+      _gpsDistanceKm = 0.0;
       _distanceController.clear();
       _durationController.clear();
       _heartRateController.clear();
@@ -123,6 +272,7 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    final isActiveGps = _recordingState != RunRecordingState.idle;
 
     return Scaffold(
       body: SafeArea(
@@ -144,93 +294,51 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
                   .bodyMedium
                   ?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
-            const SizedBox(height: 24),
-            AppSurfaceCard(
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextFormField(
-                      key: const ValueKey('record-distance-input'),
-                      controller: _distanceController,
-                      keyboardType:
-                          const TextInputType.numberWithOptions(decimal: true),
-                      decoration: InputDecoration(
-                        labelText: strings.distance,
-                        suffixText: strings.kilometersShort,
-                        hintText: strings.runDistanceHint,
-                        helperText: strings.runDistanceHelper,
-                      ),
-                      validator: (value) {
-                        final distance = double.tryParse(
-                          (value ?? '').trim().replaceAll(',', '.'),
-                        );
-                        if (distance == null ||
-                            !distance.isFinite ||
-                            distance <= 0) {
-                          return strings.invalidDistance;
-                        }
-                        return null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const ValueKey('record-duration-input'),
-                      controller: _durationController,
-                      keyboardType: TextInputType.datetime,
-                      decoration: InputDecoration(
-                        labelText: strings.duration,
-                        hintText: strings.runDurationHint,
-                        helperText: strings.runDurationHelper,
-                      ),
-                      validator: (value) => _parseDuration(value ?? '') == null
-                          ? strings.invalidDuration
-                          : null,
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      key: const ValueKey('record-heart-rate-input'),
-                      controller: _heartRateController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: strings.averageHeartRate,
-                        suffixText: strings.bpm,
-                        hintText: strings.runHeartRateHint,
-                        helperText: strings.optional,
-                      ),
-                      validator: (value) {
-                        final text = value?.trim() ?? '';
-                        if (text.isEmpty) return null;
-                        final heartRate = int.tryParse(text);
-                        return heartRate == null || heartRate <= 0
-                            ? strings.invalidHeartRate
-                            : null;
-                      },
-                    ),
-                    if (_error != null) ...[
-                      const SizedBox(height: 16),
-                      Text(
-                        _error!,
-                        style: TextStyle(color: colorScheme.error),
-                      ),
-                    ],
-                    const SizedBox(height: 20),
-                    FilledButton.icon(
-                      key: const ValueKey('save-run-button'),
-                      onPressed: _isSaving ? null : _saveRun,
-                      icon: _isSaving
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.save_rounded),
-                      label: Text(_isSaving ? strings.saving : strings.saveRun),
-                    ),
-                  ],
+            const SizedBox(height: 16),
+            SegmentedButton<bool>(
+              segments: [
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text(
+                    strings.recordModeGps,
+                    key: const ValueKey('record-mode-gps'),
+                  ),
+                  icon: const Icon(Icons.gps_fixed_rounded),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text(
+                    strings.recordModeManual,
+                    key: const ValueKey('record-mode-manual'),
+                  ),
+                  icon: const Icon(Icons.edit_note_rounded),
+                ),
+              ],
+              selected: {_manualMode},
+              onSelectionChanged: isActiveGps
+                  ? null
+                  : (selection) {
+                      setState(() {
+                        _manualMode = selection.first;
+                        _error = null;
+                      });
+                    },
+            ),
+            const SizedBox(height: 20),
+            if (!_manualMode)
+              _buildGpsTrackerCard(context, strings, colorScheme)
+            else
+              _buildManualFormCard(context, strings, colorScheme),
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              AppSurfaceCard(
+                color: colorScheme.errorContainer,
+                child: Text(
+                  _error!,
+                  style: TextStyle(color: colorScheme.onErrorContainer),
                 ),
               ),
-            ),
+            ],
             if (_savedDistanceKm != null && _savedTimeSeconds != null) ...[
               const SizedBox(height: 16),
               AppSurfaceCard(
@@ -285,6 +393,259 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
             ],
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildGpsTrackerCard(
+    BuildContext context,
+    AppStrings strings,
+    ColorScheme colorScheme,
+  ) {
+    final isRunning = _recordingState == RunRecordingState.running;
+    final isPaused = _recordingState == RunRecordingState.paused;
+
+    return AppSurfaceCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: Column(
+              children: [
+                Icon(
+                  Icons.timer_rounded,
+                  size: 32,
+                  color: isRunning
+                      ? EliteColors.stravaOrange
+                      : colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  formatRunDuration(_elapsedSeconds),
+                  key: const ValueKey('gps-timer-text'),
+                  style: Theme.of(context).textTheme.displayMedium?.copyWith(
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -1,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  strings.duration,
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _LiveStatTile(
+                  label: strings.distance,
+                  value:
+                      '${_gpsDistanceKm.toStringAsFixed(2)} ${strings.kilometersShort}',
+                  valueKey: const ValueKey('gps-distance-text'),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _LiveStatTile(
+                  label: strings.pace,
+                  value: formatPace(_livePaceMinPerKm),
+                  valueKey: const ValueKey('gps-pace-text'),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          if (_isSaving)
+            const Center(child: CircularProgressIndicator())
+          else if (_recordingState == RunRecordingState.idle)
+            SizedBox(
+              height: 56,
+              child: FilledButton.icon(
+                key: const ValueKey('gps-start-button'),
+                onPressed: _startGpsRun,
+                icon: const Icon(Icons.play_arrow_rounded, size: 28),
+                label: Text(
+                  strings.startRun,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      key: ValueKey(
+                        isPaused ? 'gps-resume-button' : 'gps-pause-button',
+                      ),
+                      onPressed: isPaused ? _resumeGpsRun : _pauseGpsRun,
+                      icon: Icon(
+                        isPaused
+                            ? Icons.play_arrow_rounded
+                            : Icons.pause_rounded,
+                      ),
+                      label: Text(
+                        isPaused ? strings.resumeRun : strings.pauseRun,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: SizedBox(
+                    height: 52,
+                    child: FilledButton.icon(
+                      key: const ValueKey('gps-finish-button'),
+                      onPressed: _finishGpsRun,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: EliteColors.statusError,
+                      ),
+                      icon: const Icon(Icons.stop_rounded),
+                      label: Text(strings.finishRun),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildManualFormCard(
+    BuildContext context,
+    AppStrings strings,
+    ColorScheme colorScheme,
+  ) {
+    return AppSurfaceCard(
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextFormField(
+              key: const ValueKey('record-distance-input'),
+              controller: _distanceController,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: strings.distance,
+                suffixText: strings.kilometersShort,
+                hintText: strings.runDistanceHint,
+                helperText: strings.runDistanceHelper,
+              ),
+              validator: (value) {
+                final distance = double.tryParse(
+                  (value ?? '').trim().replaceAll(',', '.'),
+                );
+                if (distance == null || !distance.isFinite || distance <= 0) {
+                  return strings.invalidDistance;
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              key: const ValueKey('record-duration-input'),
+              controller: _durationController,
+              keyboardType: TextInputType.datetime,
+              decoration: InputDecoration(
+                labelText: strings.duration,
+                hintText: strings.runDurationHint,
+                helperText: strings.runDurationHelper,
+              ),
+              validator: (value) => _parseDuration(value ?? '') == null
+                  ? strings.invalidDuration
+                  : null,
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              key: const ValueKey('record-heart-rate-input'),
+              controller: _heartRateController,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: strings.averageHeartRate,
+                suffixText: strings.bpm,
+                hintText: strings.runHeartRateHint,
+                helperText: strings.optional,
+              ),
+              validator: (value) {
+                final text = value?.trim() ?? '';
+                if (text.isEmpty) return null;
+                final heartRate = int.tryParse(text);
+                return heartRate == null || heartRate <= 0
+                    ? strings.invalidHeartRate
+                    : null;
+              },
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              key: const ValueKey('save-run-button'),
+              onPressed: _isSaving ? null : _saveManualRun,
+              icon: _isSaving
+                  ? const SizedBox.square(
+                      dimension: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.save_rounded),
+              label: Text(_isSaving ? strings.saving : strings.saveRun),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveStatTile extends StatelessWidget {
+  const _LiveStatTile({
+    required this.label,
+    required this.value,
+    this.valueKey,
+  });
+
+  final String label;
+  final String value;
+  final Key? valueKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: EliteColors.backgroundElevated,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: cs.outlineVariant.withAlpha(45)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            value,
+            key: valueKey,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+        ],
       ),
     );
   }

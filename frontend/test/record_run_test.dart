@@ -1,13 +1,107 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:runcoach_ai/screens/record_run_screen.dart';
 import 'package:runcoach_ai/services/workout_history_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+Position _pos(double lat, double lng) => Position(
+      longitude: lng,
+      latitude: lat,
+      timestamp: DateTime(2026, 11, 21),
+      accuracy: 5,
+      altitude: 0,
+      altitudeAccuracy: 1,
+      heading: 0,
+      headingAccuracy: 1,
+      speed: 3,
+      speedAccuracy: 1,
+    );
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  testWidgets('records a live GPS run on button press without fake distance', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = WorkoutHistoryService(storage: MemoryWorkoutStorage());
+    await service.load();
+    final controller = StreamController<Position>();
+    addTearDown(controller.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: const [Locale('en'), Locale('ru')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: RecordRunScreen(
+          workoutHistory: service,
+          locationStreamProvider: controller.stream,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('gps-start-button')));
+    await tester.pump();
+
+    // Emit ~111m north (0.001 deg latitude)
+    controller.add(_pos(43.2380, 76.8890));
+    await tester.pump(const Duration(seconds: 2));
+    controller.add(_pos(43.2390, 76.8890));
+    await tester.pump(const Duration(seconds: 2));
+
+    await tester.tap(find.byKey(const ValueKey('gps-pause-button')));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('gps-resume-button')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('gps-finish-button')));
+    await tester.pumpAndSettle();
+
+    expect(service.workouts, hasLength(1));
+    expect(service.workouts.single.distanceKm, closeTo(0.111, 0.02));
+    expect(service.workouts.single.timeSeconds, greaterThanOrEqualTo(4));
+    expect(find.text('Run saved on this device.'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
+  });
+
+  testWidgets('does not invent fake distance when finishing with 0 GPS movement',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = WorkoutHistoryService(storage: MemoryWorkoutStorage());
+    await service.load();
+    final controller = StreamController<Position>();
+    addTearDown(controller.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: const [Locale('en'), Locale('ru')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: RecordRunScreen(
+          workoutHistory: service,
+          locationStreamProvider: controller.stream,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('gps-start-button')));
+    await tester.pump(const Duration(seconds: 3));
+    await tester.tap(find.byKey(const ValueKey('gps-finish-button')));
+    await tester.pumpAndSettle();
+
+    expect(service.workouts, isEmpty);
+    expect(find.textContaining('No GPS distance recorded'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
   });
 
   testWidgets('saves entered run details without invented heart rate', (
@@ -23,6 +117,9 @@ void main() {
         home: RecordRunScreen(workoutHistory: service),
       ),
     );
+
+    await tester.tap(find.byKey(const ValueKey('record-mode-manual')));
+    await tester.pumpAndSettle();
 
     await tester.enterText(
       find.byKey(const ValueKey('record-distance-input')),
@@ -60,6 +157,9 @@ void main() {
       ),
     );
 
+    await tester.tap(find.byKey(const ValueKey('record-mode-manual')));
+    await tester.pumpAndSettle();
+
     await tester.enterText(
       find.byKey(const ValueKey('record-distance-input')),
       '5',
@@ -92,6 +192,9 @@ void main() {
         home: RecordRunScreen(workoutHistory: service),
       ),
     );
+
+    await tester.tap(find.byKey(const ValueKey('record-mode-manual')));
+    await tester.pumpAndSettle();
 
     expect(find.text('Format mm:ss or hh:mm:ss'), findsOneWidget);
     expect(find.text('In kilometers (km)'), findsOneWidget);
