@@ -8,14 +8,13 @@
 |---|---|---|
 | Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 55 OK (+1 на суточные лимиты LLM 3/10/10) |
 | `flutter analyze` | ⚠️ 1 warning (unused import) | ✅ No issues found |
-| `flutter test` | ❌ 53 passed, 2 failed | ✅ 61 passed (+2 на обработку HTTP 429) |
+| `flutter test` | ❌ 53 passed, 2 failed | ✅ 65 passed (+2 GPS RecordRun, +1 KZ Routes, +1 narrow-screen Dashboard) |
 | Python lint / types | не настроены | не настроены |
 
 ## Backlog
 
 ### HIGH
-- **H8. Горизонтальный overflow на `DashboardScreen` при ширине ≤400dp.** `frontend/lib/screens/dashboard_screen.dart:304` (`overflowed by 12px`) и `539` (`overflowed by 14px`) — воспроизведено в `flutter test` при `Size(400, 1200)`. На большинстве Android-телефонов (360–393dp) ломает вёрстку.
-- **H9. Мёртвые экраны и виджеты во `frontend/lib/` (0 импортов в приложении):** `screens/maps_screen.dart` (570 строк), `screens/gear_tracker_screen.dart` (307 строк), `screens/challenges_screen.dart` (151 строка), `widgets/elevation_profile_card.dart` (157 строк), `widgets/elite_metric_card.dart` (208 строк), `theme/app_theme.dart`. Либо подключить в UI (маршруты КЗ, карточки метрик), либо удалить.
+- **H9. Оставшиеся неиспользуемые экраны/виджеты во `frontend/lib/` (0 импортов в приложении):** `screens/gear_tracker_screen.dart` (307 строк), `screens/challenges_screen.dart` (151 строка), `widgets/elite_metric_card.dart` (208 строк), `theme/app_theme.dart`. (`maps_screen.dart` и `elevation_profile_card.dart` подключены в `ce68902`.)
 - **H7. IP-лимит отложен: нужно проверить по документации Render, как формируется `X-Forwarded-For`; риск: блокировка входа чужому email.** Сейчас `/login` лимитируется только по email (10 неудач / 15 мин).
 - **H2b. JWT без отзыва, срок 30 дней.** `auth_service.py:38,72-117`. Логаут/смена пароля не инвалидирует токен.
 - **H3. Два конфиг-слоя, мёртвый код** (`settings.py`, `llm_client.py` не используются; `os.getenv` напрямую в `ai_service.py:114,121`, `auth_service.py:23`, `database.py:34`, `main.py:234`; `LLM_PROVIDER` в docker-compose никто не читает). Отложено по указанию Арсена.
@@ -56,6 +55,9 @@
 - **Подпись release-сборки** — `c5644ed`. `build.gradle.kts` падает с понятной ошибкой при `*Release` без `android/key.properties` вместо молчаливой debug-подписи; инструкция вынесена в `docs/RELEASE.md`.
 - **Геолокация и черновики GitHub Pages** — `db6ab0f`. Убрано разрешение `ACCESS_FINE_LOCATION` (оставлено `ACCESS_COARSE_LOCATION` + `LocationAccuracy.low`, т.к. геолокация используется только для погоды); созданы черновики `docs/privacy.html` и `docs/delete-account.html` с пометками `TODO`.
 - **Суточные лимиты LLM (3 плана / 10 анализов / 10 погода)** — `23dd5b8`. Реализован `DailyLLMQuota` (`src/runcoach_ai/llm_quota.py`) без изменения схемы БД (базовый подсчёт по `training_plans.created_at` и `runs.date` за UTC-сутки + in-memory счётчик для замен планов, legacy `/generate-plan` и погоды). При превышении — `429` + `Retry-After`. Во Flutter обработан `429` понятными RU/EN сообщениями для планов, анализа пробежки и погоды. Проверено: backend 55/55, `flutter analyze` чисто, `flutter test` 61/61.
+- **Живой GPS Record Run** — `eaba5fe`. Добавлен GPS-трекер по кнопке Старт/Пауза/Продолжить/Финиш (без фейковой дистанции) + переключатель «Вручную» для зала; возвращён `ACCESS_FINE_LOCATION`. Проверено: `record_run_test` 5/5.
+- **Маршруты мегаполисов Казахстана** — `ce68902`. `MapsScreen` и `ElevationProfileChart` подключены с главной (`DashboardScreen`), добавлены маршруты Алматы, Астаны и Шымкента в стиле `EliteColors`. Проверено: `maps_screen_test` OK.
+- **H8 + дизайн `DashboardScreen` + M7** — исправлены оба `RenderFlex overflow` на экранах 360–400dp, заменены сырые `Colors.*` на `EliteColors`, убран захардкоженный фолбэк имени «Арысланбек», удалены неиспользуемые строки друзей (`M7`). Проверено: `flutter analyze` чисто, `flutter test` 65/65.
 
 ## Blocked
 (пусто)
@@ -78,7 +80,3 @@
 
 ## Нужно решение
 - **Render тариф и имя сервиса:** реальный прогон `curl` показал: `runcoach-ai-backend.onrender.com/` упал по таймауту 65s (пробуждение), следующий запрос `/docs` ответил `200` за 7.5s; `runcoach-ai-api.onrender.com` вернул `404`. Это почти наверняка **бесплатный спящий тариф** (а не `plan: starter` из `render.yaml`), при котором SQLite стирается при редеплое/рестарте. Нужно проверить в панели Render.
-- **Новые функции для MVP перед релизом в Google Play (запрос от 2026-11-21):**
-  1. **Record Run (живой GPS-трекер по кнопке Старт/Пауза/Финиш):** код уже есть в `main:frontend/lib/screens/record_run_screen.dart`. Рекомендация: **ДЕЛАТЬ сейчас** — вернуть GPS-таймер (убрав фейковую формулу дистанции `_elapsedSeconds / 360.0` при отсутствии GPS), добавить переключатель «GPS / Вручную (дорожка)» и вернуть `ACCESS_FINE_LOCATION` в `AndroidManifest.xml`.
-  2. **Маршруты городов Казахстана:** `maps_screen.dart`, `almaty_route.dart` и `elevation_profile_card.dart` уже есть в коде, но нигде не подключены. Рекомендация: **ДЕЛАТЬ сейчас** — объединить в каталог маршрутов КЗ (Алматы, Астана, Шымкент, Караганда), перекрасить Canvas из старого зелёного в `EliteColors`, подключить `ElevationProfileChart` и вывести переход с `DashboardScreen`.
-  3. **«Реальные друзья локально как на Strava»:** техническое противоречие (локально на одном устройстве реальных друзей быть не может; прежний `friend_service.dart` создавал 8 фейковых ботов, что рискует отказом в Google Play за Deceptive Behavior, а настоящие друзья через сервер требуют изменения схемы БД и обязательной для Google Play UGC-модерации — жалобы/блокировки). Рекомендация: **НЕ ДЕЛАТЬ в v1.0** (для MVP оставить готовый `ShareableRunCard` шеринг в мессенджеры/соцсети, а серверных друзей вынести в v1.1). Если настаиваете на включении сейчас — выберите: (а) серверные друзья по email/имени + таблица `friendships` + кнопка блокировки/жалобы; (б) локальный список беговых напарников/контактов без фейковых ботов.

@@ -4,6 +4,7 @@ import '../l10n/app_strings.dart';
 import '../models/auth_user.dart';
 import '../models/workout_history.dart';
 import '../services/workout_history_service.dart';
+import '../theme/elite_theme.dart';
 import '../widgets/ai_coach_insights_card.dart';
 import '../widgets/app_surface_card.dart';
 import 'analyze_run_screen.dart';
@@ -73,7 +74,7 @@ class DashboardScreen extends StatelessWidget {
                               children: [
                                 Text(
                                   isRu
-                                      ? 'Привет, ${user?.firstName ?? "Арысланбек"}! 🏃'
+                                      ? 'Привет, ${user?.firstName ?? "Бегун"}! 🏃'
                                       : 'Hello, ${user?.firstName ?? "Runner"}! 🏃',
                                   style: Theme.of(context)
                                       .textTheme
@@ -290,7 +291,7 @@ class DashboardScreen extends StatelessWidget {
                                           value: totalRuns,
                                           subtitle: strings.workouts,
                                           icon: Icons.timeline_rounded,
-                                          color: Colors.orange)),
+                                          color: EliteColors.stravaOrange)),
                                 ],
                               ),
                               const SizedBox(height: 12),
@@ -302,7 +303,7 @@ class DashboardScreen extends StatelessWidget {
                                           value: avgPace,
                                           subtitle: '/km',
                                           icon: Icons.speed_rounded,
-                                          color: Colors.green)),
+                                          color: EliteColors.statusSuccess)),
                                   const SizedBox(width: 12),
                                   Expanded(
                                       child: _StatCard(
@@ -310,7 +311,7 @@ class DashboardScreen extends StatelessWidget {
                                           value: totalDistance,
                                           subtitle: 'km',
                                           icon: Icons.route_rounded,
-                                          color: Colors.blue)),
+                                          color: EliteColors.statusInfo)),
                                 ],
                               ),
                             ],
@@ -330,7 +331,7 @@ class DashboardScreen extends StatelessWidget {
                                   const Icon(
                                     Icons.favorite_rounded,
                                     size: 20,
-                                    color: Colors.redAccent,
+                                    color: EliteColors.statusError,
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
@@ -365,22 +366,28 @@ class DashboardScreen extends StatelessWidget {
                             Row(
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  children: [
-                                    Icon(Icons.history_rounded,
-                                        size: 20, color: colorScheme.primary),
-                                    const SizedBox(width: 8),
-                                    Text(
-                                      strings.recentActivities,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleMedium
-                                          ?.copyWith(
-                                              fontWeight: FontWeight.w600),
-                                    ),
-                                  ],
+                                Expanded(
+                                  child: Row(
+                                    children: [
+                                      Icon(Icons.history_rounded,
+                                          size: 20, color: colorScheme.primary),
+                                      const SizedBox(width: 8),
+                                      Flexible(
+                                        child: Text(
+                                          strings.recentActivities,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .titleMedium
+                                              ?.copyWith(
+                                                  fontWeight: FontWeight.w600),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                if (workoutHistory.workouts.isNotEmpty)
+                                if (workoutHistory.workouts.isNotEmpty) ...[
+                                  const SizedBox(width: 8),
                                   Container(
                                     padding: const EdgeInsets.symmetric(
                                         horizontal: 8, vertical: 2),
@@ -400,6 +407,7 @@ class DashboardScreen extends StatelessWidget {
                                           ),
                                     ),
                                   ),
+                                ],
                               ],
                             ),
                             const SizedBox(height: 10),
@@ -600,60 +608,90 @@ class _RecentRunCard extends StatelessWidget {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          '${run.distanceKm.toStringAsFixed(2)} km',
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                  ),
+                        Flexible(
+                          child: Text(
+                            '${run.distanceKm.toStringAsFixed(2)} km',
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleMedium
+                                ?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                          ),
                         ),
-                        Text(
-                          _formatDate(run.date),
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: cs.onSurfaceVariant,
-                                    fontSize: 11,
-                                  ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Row(
-                      children: [
-                        Icon(Icons.timer_outlined,
-                            size: 13, color: cs.onSurfaceVariant),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatDuration(run.timeSeconds),
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                        ),
-                        const SizedBox(width: 10),
-                        Icon(Icons.speed_rounded,
-                            size: 13, color: cs.onSurfaceVariant),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${formatPace(run.paceMinPerKm)} /km',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                        ),
-                        if (run.elevationGainMeters > 0) ...[
-                          const SizedBox(width: 10),
-                          Icon(Icons.landscape_rounded,
-                              size: 13, color: cs.onSurfaceVariant),
-                          const SizedBox(width: 3),
-                          Text(
-                            '+${run.elevationGainMeters.round()}m',
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            _formatDate(run.date),
+                            overflow: TextOverflow.ellipsis,
                             style:
                                 Theme.of(context).textTheme.bodySmall?.copyWith(
                                       color: cs.onSurfaceVariant,
+                                      fontSize: 11,
                                     ),
                           ),
-                        ],
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.timer_outlined,
+                                size: 13, color: cs.onSurfaceVariant),
+                            const SizedBox(width: 4),
+                            Text(
+                              _formatDuration(run.timeSeconds),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.speed_rounded,
+                                size: 13, color: cs.onSurfaceVariant),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${formatPace(run.paceMinPerKm)} /km',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: cs.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
+                        ),
+                        if (run.elevationGainMeters > 0)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.landscape_rounded,
+                                  size: 13, color: cs.onSurfaceVariant),
+                              const SizedBox(width: 3),
+                              Text(
+                                '+${run.elevationGainMeters.round()}m',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                              ),
+                            ],
+                          ),
                       ],
                     ),
                   ],
