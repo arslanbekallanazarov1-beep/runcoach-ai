@@ -10,6 +10,7 @@ import '../services/gear_tracker_service.dart';
 import '../services/workout_history_service.dart';
 import '../widgets/app_surface_card.dart';
 import '../widgets/heart_rate_zones_display.dart';
+import '../widgets/privacy_policy_dialog.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({
@@ -443,14 +444,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 strings.deleteAccount,
                                 style: TextStyle(color: colorScheme.error),
                               ),
-                              style: OutlinedButton.styleFrom(
-                                side: BorderSide(
-                                  color: colorScheme.error.withValues(alpha: 0.5),
+                                style: OutlinedButton.styleFrom(
+                                  side: BorderSide(
+                                    color: colorScheme.error.withValues(alpha: 0.5),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 8),
+                            Center(
+                              child: TextButton(
+                                key: const ValueKey('profile-privacy-policy'),
+                                onPressed: () =>
+                                    showPrivacyPolicyDialog(context),
+                                child: Text(strings.privacyPolicy),
+                              ),
+                            ),
+                          ],
                       ),
                     ),
                   ),

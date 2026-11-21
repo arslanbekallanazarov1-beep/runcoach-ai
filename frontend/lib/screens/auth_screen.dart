@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/auth_user.dart';
 import '../services/auth_service.dart';
 import '../widgets/app_surface_card.dart';
+import '../widgets/privacy_policy_dialog.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({
@@ -27,10 +30,13 @@ class _AuthScreenState extends State<AuthScreen> {
   final _lastNameController = TextEditingController();
   bool _isRegistering = false;
   bool _isLoading = false;
+  bool _isServerWakingUp = false;
+  Timer? _wakeHintTimer;
   String? _error;
 
   @override
   void dispose() {
+    _wakeHintTimer?.cancel();
     _emailController.dispose();
     _passwordController.dispose();
     _firstNameController.dispose();
@@ -40,9 +46,16 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
+    _wakeHintTimer?.cancel();
     setState(() {
       _isLoading = true;
+      _isServerWakingUp = false;
       _error = null;
+    });
+    _wakeHintTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted && _isLoading) {
+        setState(() => _isServerWakingUp = true);
+      }
     });
     try {
       final user = _isRegistering
@@ -62,13 +75,20 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() => _error = _messageFor(error, AppStrings.of(context)));
       }
     } finally {
-      if (mounted) setState(() => _isLoading = false);
+      _wakeHintTimer?.cancel();
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _isServerWakingUp = false;
+        });
+      }
     }
   }
 
   String _messageFor(AuthException error, AppStrings strings) {
     if (error.statusCode == 401) return strings.authInvalidCredentials;
     if (error.statusCode == 409) return strings.authEmailAlreadyRegistered;
+    if (error.statusCode == 429) return strings.authTooManyAttempts;
     if (error.statusCode == null) return strings.runCoachServerUnavailable;
     return strings.authRequestFailed;
   }
@@ -200,6 +220,19 @@ class _AuthScreenState extends State<AuthScreen> {
                                         : strings.authLogin,
                                   ),
                           ),
+                          if (_isServerWakingUp) ...[
+                            const SizedBox(height: 12),
+                            Text(
+                              strings.serverWakingUp,
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                          ],
                           TextButton(
                             onPressed: _isLoading
                                 ? null
@@ -216,6 +249,12 @@ class _AuthScreenState extends State<AuthScreen> {
                         ],
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton(
+                    key: const ValueKey('auth-privacy-policy'),
+                    onPressed: () => showPrivacyPolicyDialog(context),
+                    child: Text(strings.privacyPolicy),
                   ),
                 ],
               ),

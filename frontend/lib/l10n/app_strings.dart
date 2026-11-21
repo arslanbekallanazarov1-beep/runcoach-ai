@@ -302,6 +302,14 @@ class AppStrings {
   String get authRequestFailed => isRussian
       ? 'Не удалось выполнить вход. Проверьте данные и повторите попытку.'
       : 'Could not authenticate. Check your details and try again.';
+  String get authTooManyAttempts => isRussian
+      ? 'Слишком много неудачных попыток входа. Подождите 15 минут.'
+      : 'Too many failed login attempts. Please wait 15 minutes.';
+  String get serverWakingUp => isRussian
+      ? 'Сервер просыпается, это может занять до минуты…'
+      : 'Server is waking up, this may take up to a minute…';
+  String get privacyPolicy =>
+      isRussian ? 'Политика конфиденциальности' : 'Privacy Policy';
   String get authSessionLoadFailed => isRussian
       ? 'Не удалось загрузить сессию. Повторите запуск приложения.'
       : 'Could not restore your session. Please restart the app.';
