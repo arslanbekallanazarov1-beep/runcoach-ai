@@ -1,6 +1,5 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
 
 import '../l10n/app_strings.dart';
 import '../models/almaty_route.dart';
@@ -10,64 +9,42 @@ import '../widgets/app_surface_card.dart';
 import '../widgets/elevation_profile_card.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Maps Screen — Curated Kazakhstan Megacities Routes (Almaty, Astana, Shymkent)
+// Maps Screen — Interactive OpenStreetMap with streets, parks & KZ megacities
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MapsScreen extends StatefulWidget {
   const MapsScreen({
     required this.workoutHistory,
     this.onStartRun,
+    this.tileProvider,
     super.key,
   });
 
   final WorkoutHistoryService workoutHistory;
   final VoidCallback? onStartRun;
 
+  /// Optional tile provider override for offline widget tests.
+  final TileProvider? tileProvider;
+
   @override
   State<MapsScreen> createState() => _MapsScreenState();
 }
 
-class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
-  late final AnimationController _drawController;
-  late final Animation<double> _drawProgress;
-
-  late final AnimationController _pulseController;
-  late final Animation<double> _pulseScale;
+class _MapsScreenState extends State<MapsScreen> {
+  final MapController _mapController = MapController();
 
   KzCity _selectedCity = KzCity.almaty;
   int _selectedRouteIndex = 0;
 
   List<AlmatyRoute> get _cityRoutes => routesForCity(_selectedCity);
 
-  @override
-  void initState() {
-    super.initState();
-
-    _drawController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    );
-    _drawProgress = CurvedAnimation(
-      parent: _drawController,
-      curve: Curves.easeInOut,
-    );
-
-    _pulseController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1200),
-    )..repeat(reverse: true);
-    _pulseScale = Tween<double>(begin: 0.85, end: 1.15).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
-
-    _drawController.forward();
+  AlmatyRoute get _currentRoute {
+    final routes = _cityRoutes;
+    return routes[_selectedRouteIndex.clamp(0, routes.length - 1)];
   }
 
-  @override
-  void dispose() {
-    _drawController.dispose();
-    _pulseController.dispose();
-    super.dispose();
+  void _focusRoute(AlmatyRoute route) {
+    _mapController.move(route.center, 14.2);
   }
 
   void _selectCity(KzCity city) {
@@ -76,17 +53,13 @@ class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
       _selectedCity = city;
       _selectedRouteIndex = 0;
     });
-    _drawController
-      ..reset()
-      ..forward();
+    _focusRoute(_currentRoute);
   }
 
   void _selectRoute(int index) {
     if (_selectedRouteIndex == index) return;
     setState(() => _selectedRouteIndex = index);
-    _drawController
-      ..reset()
-      ..forward();
+    _focusRoute(_currentRoute);
   }
 
   @override
@@ -96,18 +69,16 @@ class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
     final colorScheme = Theme.of(context).colorScheme;
 
     final routes = _cityRoutes;
-    final route = routes[_selectedRouteIndex.clamp(0, routes.length - 1)];
+    final route = _currentRoute;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(isRu ? 'Маршруты Казахстана' : 'Kazakhstan Routes'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.replay_rounded),
-            tooltip: isRu ? 'Перезапустить анимацию' : 'Replay animation',
-            onPressed: () => _drawController
-              ..reset()
-              ..forward(),
+            icon: const Icon(Icons.my_location_rounded),
+            tooltip: isRu ? 'Центрировать маршрут' : 'Center on route',
+            onPressed: () => _focusRoute(route),
           ),
         ],
       ),
@@ -183,25 +154,62 @@ class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
             ),
           ),
 
-          // ── Canvas map (Elite dark theme) ────────────────────────────────
+          // ── Real interactive OpenStreetMap with streets & labels ─────────
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(20),
-                child: AnimatedBuilder(
-                  animation: Listenable.merge([_drawProgress, _pulseScale]),
-                  builder: (context, _) {
-                    return CustomPaint(
-                      painter: _RoutePainter(
-                        points: route.canvasPoints,
-                        progress: _drawProgress.value,
-                        pulseScale: _pulseScale.value,
-                        primaryColor: route.color,
-                      ),
-                      child: const SizedBox.expand(),
-                    );
-                  },
+                child: FlutterMap(
+                  mapController: _mapController,
+                  options: MapOptions(
+                    initialCenter: route.center,
+                    initialZoom: 14.2,
+                    minZoom: 11,
+                    maxZoom: 18,
+                  ),
+                  children: [
+                    TileLayer(
+                      urlTemplate:
+                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                      userAgentPackageName: 'com.runcoach.ai',
+                      tileProvider: widget.tileProvider,
+                    ),
+                    PolylineLayer(
+                      polylines: [
+                        Polyline(
+                          points: route.waypoints,
+                          strokeWidth: 5,
+                          color: route.color,
+                          borderStrokeWidth: 2,
+                          borderColor: Colors.black87,
+                        ),
+                      ],
+                    ),
+                    MarkerLayer(
+                      markers: [
+                        Marker(
+                          point: route.start,
+                          width: 32,
+                          height: 32,
+                          child: const _MapPin(
+                            color: EliteColors.statusSuccess,
+                            label: 'S',
+                          ),
+                        ),
+                        if (route.finish != route.start)
+                          Marker(
+                            point: route.finish,
+                            width: 32,
+                            height: 32,
+                            child: const _MapPin(
+                              color: EliteColors.stravaOrange,
+                              label: 'F',
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -260,7 +268,7 @@ class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 10),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
@@ -277,15 +285,16 @@ class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
                       ),
                       _StatPill(
                         icon: Icons.timer_outlined,
-                        label: '~${route.estimatedMinutes} ${isRu ? 'мин' : 'min'}',
+                        label:
+                            '~${route.estimatedMinutes} ${isRu ? 'мин' : 'min'}',
                         color: EliteColors.statusInfo,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
-                  ElevationProfileChart(route: route, height: 76),
+                  const SizedBox(height: 10),
+                  ElevationProfileChart(route: route, height: 68),
                   if (widget.onStartRun != null) ...[
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     SizedBox(
                       width: double.infinity,
                       child: FilledButton.icon(
@@ -311,153 +320,34 @@ class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
   }
 }
 
-class _RoutePainter extends CustomPainter {
-  const _RoutePainter({
-    required this.points,
-    required this.progress,
-    required this.pulseScale,
-    required this.primaryColor,
-  });
+class _MapPin extends StatelessWidget {
+  const _MapPin({required this.color, required this.label});
 
-  final List<Offset> points;
-  final double progress;
-  final double pulseScale;
-  final Color primaryColor;
+  final Color color;
+  final String label;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..color = EliteColors.backgroundElevated,
-    );
-
-    final gridPaint = Paint()
-      ..color = Colors.white.withAlpha(14)
-      ..strokeWidth = 0.8;
-    for (var i = 0; i <= 8; i++) {
-      final x = size.width * i / 8;
-      final y = size.height * i / 8;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height), gridPaint);
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
-    }
-
-    final elevPath = Path()..moveTo(0, size.height * 0.78);
-    for (var i = 0; i <= 40; i++) {
-      final t = i / 40;
-      final x = size.width * t;
-      final wave = math.sin(t * math.pi * 3.0) * 0.04;
-      final y = size.height * (0.78 - 0.16 * t * (1 - t) * 4 + wave);
-      elevPath.lineTo(x, y);
-    }
-    elevPath
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      elevPath,
-      Paint()..color = primaryColor.withAlpha(16),
-    );
-
-    if (points.length < 2) return;
-
-    final px = points
-        .map((p) => Offset(p.dx * size.width, p.dy * size.height))
-        .toList(growable: false);
-
-    final totalSegments = px.length - 1;
-    final drawnFloat = progress * totalSegments;
-    final drawnFull = drawnFloat.floor();
-    final partial = drawnFloat - drawnFull;
-
-    final animatedPath = Path()..moveTo(px[0].dx, px[0].dy);
-    for (var i = 0; i < drawnFull && i < totalSegments; i++) {
-      animatedPath.lineTo(px[i + 1].dx, px[i + 1].dy);
-    }
-    if (drawnFull < totalSegments) {
-      final p0 = px[drawnFull];
-      final p1 = px[drawnFull + 1];
-      animatedPath.lineTo(
-        p0.dx + (p1.dx - p0.dx) * partial,
-        p0.dy + (p1.dy - p0.dy) * partial,
-      );
-    }
-
-    canvas.drawPath(
-      animatedPath,
-      Paint()
-        ..color = primaryColor.withAlpha(45)
-        ..strokeWidth = 16
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    canvas.drawPath(
-      animatedPath,
-      Paint()
-        ..color = primaryColor
-        ..strokeWidth = 3.5
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-
-    if (progress < 0.02) return;
-    _drawPin(canvas, px.first, EliteColors.statusSuccess, 'S');
-
-    final currentIdx = drawnFull.clamp(0, totalSegments - 1);
-    final nextIdx = (currentIdx + 1).clamp(0, px.length - 1);
-    final runnerPos = Offset(
-      px[currentIdx].dx + (px[nextIdx].dx - px[currentIdx].dx) * partial,
-      px[currentIdx].dy + (px[nextIdx].dy - px[currentIdx].dy) * partial,
-    );
-
-    canvas.drawCircle(
-      runnerPos,
-      12 * pulseScale,
-      Paint()..color = primaryColor.withAlpha(55),
-    );
-    canvas.drawCircle(
-      runnerPos,
-      6,
-      Paint()..color = EliteColors.backgroundPrimary,
-    );
-    canvas.drawCircle(
-      runnerPos,
-      4.5,
-      Paint()..color = primaryColor,
-    );
-  }
-
-  void _drawPin(Canvas canvas, Offset pos, Color color, String label) {
-    canvas.drawCircle(pos, 11, Paint()..color = color);
-    canvas.drawCircle(
-      pos,
-      11,
-      Paint()
-        ..color = Colors.white
-        ..strokeWidth = 2
-        ..style = PaintingStyle.stroke,
-    );
-    final tp = TextPainter(
-      text: TextSpan(
-        text: label,
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 2),
+        boxShadow: const [
+          BoxShadow(color: Colors.black45, blurRadius: 4, offset: Offset(0, 2)),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        label,
         style: const TextStyle(
-          color: Colors.black87,
-          fontSize: 10,
+          color: Colors.white,
+          fontSize: 12,
           fontWeight: FontWeight.w900,
         ),
       ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
+    );
   }
-
-  @override
-  bool shouldRepaint(_RoutePainter old) =>
-      old.progress != progress ||
-      old.pulseScale != pulseScale ||
-      old.points != points ||
-      old.primaryColor != primaryColor;
 }
 
 class _StatPill extends StatelessWidget {
