@@ -3,107 +3,41 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/almaty_route.dart';
 import '../services/workout_history_service.dart';
+import '../theme/elite_theme.dart';
 import '../widgets/app_surface_card.dart';
+import '../widgets/elevation_profile_card.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Maps Screen — Custom Canvas Route (no external tiles / no API keys needed)
+// Maps Screen — Curated Kazakhstan Megacities Routes (Almaty, Astana, Shymkent)
 // ─────────────────────────────────────────────────────────────────────────────
 
 class MapsScreen extends StatefulWidget {
   const MapsScreen({
     required this.workoutHistory,
+    this.onStartRun,
     super.key,
   });
 
   final WorkoutHistoryService workoutHistory;
+  final VoidCallback? onStartRun;
 
   @override
   State<MapsScreen> createState() => _MapsScreenState();
 }
 
-class _MapsScreenState extends State<MapsScreen>
-    with TickerProviderStateMixin {
+class _MapsScreenState extends State<MapsScreen> with TickerProviderStateMixin {
   late final AnimationController _drawController;
   late final Animation<double> _drawProgress;
 
   late final AnimationController _pulseController;
   late final Animation<double> _pulseScale;
 
-  // Selected route index (0 = Medeo, 1 = Esentai, 2 = Kok-Tobe)
-  int _selectedRoute = 0;
+  KzCity _selectedCity = KzCity.almaty;
+  int _selectedRouteIndex = 0;
 
-  static const _routes = [_medeoRoute, _esentaiRoute, _kokTobeRoute];
-  static const _routeNames = [
-    ['Медео → Горный', 'Medeo → Mountain'],
-    ['Есентай Парк', 'Esentai Park'],
-    ['Кок-Тобе Лупп', 'Kok-Tobe Loop'],
-  ];
-  static const _routeStats = [
-    ['9.2 км', '+340 м', '~52 мин'],
-    ['5.1 км', '+25 м', '~28 мин'],
-    ['7.8 км', '+210 м', '~44 мин'],
-  ];
-
-  // ── Medeo→Mountain: normalised (0..1) x/y coords ────────────────────────
-  static const _medeoRoute = <Offset>[
-    Offset(0.22, 0.85), // Start – Medeo
-    Offset(0.25, 0.80),
-    Offset(0.29, 0.73),
-    Offset(0.34, 0.66),
-    Offset(0.40, 0.60),
-    Offset(0.47, 0.55),
-    Offset(0.54, 0.51),
-    Offset(0.61, 0.47),
-    Offset(0.68, 0.44),
-    Offset(0.74, 0.40), // Kok-Tobe peak
-    Offset(0.79, 0.38),
-    Offset(0.84, 0.39),
-    Offset(0.88, 0.43),
-    Offset(0.86, 0.50),
-    Offset(0.82, 0.56),
-    Offset(0.76, 0.61),
-    Offset(0.69, 0.65),
-    Offset(0.61, 0.68),
-    Offset(0.53, 0.70),
-    Offset(0.44, 0.72),
-    Offset(0.35, 0.75),
-    Offset(0.28, 0.80),
-    Offset(0.22, 0.85), // Back
-  ];
-
-  // ── Esentai Park loop ────────────────────────────────────────────────────
-  static const _esentaiRoute = <Offset>[
-    Offset(0.50, 0.50), // Start
-    Offset(0.60, 0.45),
-    Offset(0.72, 0.43),
-    Offset(0.82, 0.47),
-    Offset(0.86, 0.55),
-    Offset(0.84, 0.64),
-    Offset(0.77, 0.70),
-    Offset(0.66, 0.73),
-    Offset(0.55, 0.71),
-    Offset(0.46, 0.66),
-    Offset(0.44, 0.57),
-    Offset(0.50, 0.50), // Close
-  ];
-
-  // ── Kok-Tobe Loop ────────────────────────────────────────────────────────
-  static const _kokTobeRoute = <Offset>[
-    Offset(0.30, 0.70), // Start
-    Offset(0.38, 0.62),
-    Offset(0.46, 0.55),
-    Offset(0.55, 0.49),
-    Offset(0.63, 0.44),
-    Offset(0.70, 0.40),
-    Offset(0.76, 0.38), // Summit
-    Offset(0.72, 0.44),
-    Offset(0.65, 0.51),
-    Offset(0.56, 0.57),
-    Offset(0.47, 0.63),
-    Offset(0.38, 0.68),
-    Offset(0.30, 0.70), // Close
-  ];
+  List<AlmatyRoute> get _cityRoutes => routesForCity(_selectedCity);
 
   @override
   void initState() {
@@ -111,7 +45,7 @@ class _MapsScreenState extends State<MapsScreen>
 
     _drawController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: const Duration(milliseconds: 1200),
     );
     _drawProgress = CurvedAnimation(
       parent: _drawController,
@@ -136,9 +70,20 @@ class _MapsScreenState extends State<MapsScreen>
     super.dispose();
   }
 
+  void _selectCity(KzCity city) {
+    if (_selectedCity == city) return;
+    setState(() {
+      _selectedCity = city;
+      _selectedRouteIndex = 0;
+    });
+    _drawController
+      ..reset()
+      ..forward();
+  }
+
   void _selectRoute(int index) {
-    if (_selectedRoute == index) return;
-    setState(() => _selectedRoute = index);
+    if (_selectedRouteIndex == index) return;
+    setState(() => _selectedRouteIndex = index);
     _drawController
       ..reset()
       ..forward();
@@ -148,16 +93,14 @@ class _MapsScreenState extends State<MapsScreen>
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
     final isRu = strings.isRussian;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     final colorScheme = Theme.of(context).colorScheme;
 
-    final routePoints = _routes[_selectedRoute];
-    final routeName = _routeNames[_selectedRoute][isRu ? 0 : 1];
-    final stats = _routeStats[_selectedRoute];
+    final routes = _cityRoutes;
+    final route = routes[_selectedRouteIndex.clamp(0, routes.length - 1)];
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(isRu ? 'Карты и маршруты' : 'Maps & Routes'),
+        title: Text(isRu ? 'Маршруты Казахстана' : 'Kazakhstan Routes'),
         actions: [
           IconButton(
             icon: const Icon(Icons.replay_rounded),
@@ -170,27 +113,58 @@ class _MapsScreenState extends State<MapsScreen>
       ),
       body: Column(
         children: [
+          // ── Megacity selector (Almaty / Astana / Shymkent) ───────────────
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+            child: Row(
+              children: KzCity.values.map((city) {
+                final selected = _selectedCity == city;
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: ChoiceChip(
+                      key: ValueKey('city-chip-${city.name}'),
+                      label: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          city.localizedName(isRu),
+                          textAlign: TextAlign.center,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      selected: selected,
+                      onSelected: (_) => _selectCity(city),
+                    ),
+                  ),
+                );
+              }).toList(growable: false),
+            ),
+          ),
+
           // ── Route selector tabs ──────────────────────────────────────────
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
             child: Row(
-              children: List.generate(3, (i) {
-                final selected = _selectedRoute == i;
+              children: List.generate(routes.length, (i) {
+                final selected = _selectedRouteIndex == i;
                 return Expanded(
                   child: GestureDetector(
                     onTap: () => _selectRoute(i),
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
+                      duration: const Duration(milliseconds: 220),
                       margin: const EdgeInsets.symmetric(horizontal: 4),
-                      padding: const EdgeInsets.symmetric(vertical: 9),
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 9,
+                        horizontal: 6,
+                      ),
                       decoration: BoxDecoration(
                         color: selected
-                            ? colorScheme.primary
-                            : colorScheme.surfaceContainerLow,
+                            ? EliteColors.stravaOrange
+                            : EliteColors.backgroundCard,
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        _routeNames[i][isRu ? 0 : 1],
+                        routes[i].localizedName(isRu),
                         textAlign: TextAlign.center,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -198,7 +172,7 @@ class _MapsScreenState extends State<MapsScreen>
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                           color: selected
-                              ? colorScheme.onPrimary
+                              ? Colors.white
                               : colorScheme.onSurfaceVariant,
                         ),
                       ),
@@ -209,7 +183,7 @@ class _MapsScreenState extends State<MapsScreen>
             ),
           ),
 
-          // ── Canvas map ───────────────────────────────────────────────────
+          // ── Canvas map (Elite dark theme) ────────────────────────────────
           Expanded(
             child: Padding(
               padding: const EdgeInsets.all(12),
@@ -220,11 +194,10 @@ class _MapsScreenState extends State<MapsScreen>
                   builder: (context, _) {
                     return CustomPaint(
                       painter: _RoutePainter(
-                        points: routePoints,
+                        points: route.canvasPoints,
                         progress: _drawProgress.value,
                         pulseScale: _pulseScale.value,
-                        isDark: isDark,
-                        primaryColor: colorScheme.primary,
+                        primaryColor: route.color,
                       ),
                       child: const SizedBox.expand(),
                     );
@@ -234,7 +207,7 @@ class _MapsScreenState extends State<MapsScreen>
             ),
           ),
 
-          // ── Bottom info card ─────────────────────────────────────────────
+          // ── Bottom route details + elevation profile ─────────────────────
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
             child: AppSurfaceCard(
@@ -247,11 +220,14 @@ class _MapsScreenState extends State<MapsScreen>
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: colorScheme.primary.withAlpha(30),
+                          color: route.color.withAlpha(30),
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: Icon(Icons.route_rounded,
-                            color: colorScheme.primary, size: 18),
+                        child: Icon(
+                          Icons.route_rounded,
+                          color: route.color,
+                          size: 18,
+                        ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -260,21 +236,24 @@ class _MapsScreenState extends State<MapsScreen>
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              routeName,
+                              route.localizedName(isRu),
                               style: Theme.of(context)
                                   .textTheme
                                   .titleSmall
                                   ?.copyWith(fontWeight: FontWeight.w700),
                             ),
                             Text(
-                              isRu
-                                  ? 'Алматы, Казахстан'
-                                  : 'Almaty, Kazakhstan',
+                              '${route.city.localizedName(isRu)}, '
+                              '${isRu ? 'Казахстан' : 'Kazakhstan'} · '
+                              '${route.localizedDescription(isRu)}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall
                                   ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant),
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
                             ),
                           ],
                         ),
@@ -287,21 +266,41 @@ class _MapsScreenState extends State<MapsScreen>
                     children: [
                       _StatPill(
                         icon: Icons.straighten_rounded,
-                        label: stats[0],
-                        color: colorScheme.primary,
+                        label:
+                            '${route.distanceKm.toStringAsFixed(1)} ${strings.kilometersShort}',
+                        color: EliteColors.stravaOrange,
                       ),
                       _StatPill(
                         icon: Icons.landscape_rounded,
-                        label: stats[1],
-                        color: const Color(0xFFD7F36A),
+                        label: '+${route.elevationGainMeters} m',
+                        color: EliteColors.statusWarning,
                       ),
                       _StatPill(
                         icon: Icons.timer_outlined,
-                        label: stats[2],
-                        color: const Color(0xFF6AC4E0),
+                        label: '~${route.estimatedMinutes} ${isRu ? 'мин' : 'min'}',
+                        color: EliteColors.statusInfo,
                       ),
                     ],
                   ),
+                  const SizedBox(height: 12),
+                  ElevationProfileChart(route: route, height: 76),
+                  if (widget.onStartRun != null) ...[
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        key: const ValueKey('maps-start-run'),
+                        onPressed: () {
+                          Navigator.of(context).pop();
+                          widget.onStartRun!.call();
+                        },
+                        icon: const Icon(Icons.play_arrow_rounded),
+                        label: Text(
+                          isRu ? 'Пробежать этот маршрут' : 'Run this route',
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -312,38 +311,28 @@ class _MapsScreenState extends State<MapsScreen>
   }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// CustomPainter — draws the dark blueprint canvas + animated route
-// ─────────────────────────────────────────────────────────────────────────────
-
 class _RoutePainter extends CustomPainter {
   const _RoutePainter({
     required this.points,
     required this.progress,
     required this.pulseScale,
-    required this.isDark,
     required this.primaryColor,
   });
 
   final List<Offset> points;
   final double progress;
   final double pulseScale;
-  final bool isDark;
   final Color primaryColor;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // ── Background ──────────────────────────────────────────────────────────
-    final bgColor =
-        isDark ? const Color(0xFF0D1F17) : const Color(0xFF1A2E22);
     canvas.drawRect(
       Rect.fromLTWH(0, 0, size.width, size.height),
-      Paint()..color = bgColor,
+      Paint()..color = EliteColors.backgroundElevated,
     );
 
-    // ── Grid lines ──────────────────────────────────────────────────────────
     final gridPaint = Paint()
-      ..color = const Color(0xFF8FE0A8).withAlpha(15)
+      ..color = Colors.white.withAlpha(14)
       ..strokeWidth = 0.8;
     for (var i = 0; i <= 8; i++) {
       final x = size.width * i / 8;
@@ -352,81 +341,56 @@ class _RoutePainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
-    // ── Elevation profile (decorative wavy silhouette) ─────────────────────
-    final elevPath = Path();
-    elevPath.moveTo(0, size.height * 0.72);
-    for (var i = 0; i <= 60; i++) {
-      final t = i / 60;
+    final elevPath = Path()..moveTo(0, size.height * 0.78);
+    for (var i = 0; i <= 40; i++) {
+      final t = i / 40;
       final x = size.width * t;
-      final wave = math.sin(t * math.pi * 3.2) * 0.06 +
-          math.sin(t * math.pi * 1.4) * 0.04;
-      final y = size.height * (0.72 - 0.22 * t * (1 - t) * 4 + wave);
-      if (i == 0) {
-        elevPath.moveTo(x, y);
-      } else {
-        elevPath.lineTo(x, y);
-      }
+      final wave = math.sin(t * math.pi * 3.0) * 0.04;
+      final y = size.height * (0.78 - 0.16 * t * (1 - t) * 4 + wave);
+      elevPath.lineTo(x, y);
     }
-    elevPath.lineTo(size.width, size.height);
-    elevPath.lineTo(0, size.height);
-    elevPath.close();
+    elevPath
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
     canvas.drawPath(
       elevPath,
-      Paint()..color = const Color(0xFF8FE0A8).withAlpha(12),
+      Paint()..color = primaryColor.withAlpha(16),
     );
 
-    if (points.isEmpty) return;
+    if (points.length < 2) return;
 
-    // ── Convert normalised coords to canvas pixels ─────────────────────────
     final px = points
         .map((p) => Offset(p.dx * size.width, p.dy * size.height))
-        .toList();
+        .toList(growable: false);
 
-    // ── Build animated sub-path ─────────────────────────────────────────────
     final totalSegments = px.length - 1;
     final drawnFloat = progress * totalSegments;
     final drawnFull = drawnFloat.floor();
     final partial = drawnFloat - drawnFull;
 
-    final animatedPath = Path();
-    if (totalSegments > 0) {
-      animatedPath.moveTo(px[0].dx, px[0].dy);
-      for (var i = 0; i < drawnFull && i < totalSegments; i++) {
-        animatedPath.lineTo(px[i + 1].dx, px[i + 1].dy);
-      }
-      if (drawnFull < totalSegments) {
-        final p0 = px[drawnFull];
-        final p1 = px[drawnFull + 1];
-        animatedPath.lineTo(
-          p0.dx + (p1.dx - p0.dx) * partial,
-          p0.dy + (p1.dy - p0.dy) * partial,
-        );
-      }
+    final animatedPath = Path()..moveTo(px[0].dx, px[0].dy);
+    for (var i = 0; i < drawnFull && i < totalSegments; i++) {
+      animatedPath.lineTo(px[i + 1].dx, px[i + 1].dy);
+    }
+    if (drawnFull < totalSegments) {
+      final p0 = px[drawnFull];
+      final p1 = px[drawnFull + 1];
+      animatedPath.lineTo(
+        p0.dx + (p1.dx - p0.dx) * partial,
+        p0.dy + (p1.dy - p0.dy) * partial,
+      );
     }
 
-    // ── Glow outer ──────────────────────────────────────────────────────────
     canvas.drawPath(
       animatedPath,
       Paint()
-        ..color = primaryColor.withAlpha(40)
-        ..strokeWidth = 18
+        ..color = primaryColor.withAlpha(45)
+        ..strokeWidth = 16
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round,
     );
-
-    // ── Glow mid ────────────────────────────────────────────────────────────
-    canvas.drawPath(
-      animatedPath,
-      Paint()
-        ..color = primaryColor.withAlpha(80)
-        ..strokeWidth = 10
-        ..style = PaintingStyle.stroke
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-
-    // ── Main neon line ──────────────────────────────────────────────────────
     canvas.drawPath(
       animatedPath,
       Paint()
@@ -438,17 +402,8 @@ class _RoutePainter extends CustomPainter {
     );
 
     if (progress < 0.02) return;
+    _drawPin(canvas, px.first, EliteColors.statusSuccess, 'S');
 
-    // ── Start marker ────────────────────────────────────────────────────────
-    _drawPin(canvas, px.first, const Color(0xFF4CAF50), 'S', size);
-
-    // ── Finish / highlight marker ────────────────────────────────────────────
-    if (progress > 0.48) {
-      final finishIdx = (px.length * 0.48).round().clamp(0, px.length - 1);
-      _drawPin(canvas, px[finishIdx], const Color(0xFFD7F36A), '★', size);
-    }
-
-    // ── Animated runner dot ─────────────────────────────────────────────────
     final currentIdx = drawnFull.clamp(0, totalSegments - 1);
     final nextIdx = (currentIdx + 1).clamp(0, px.length - 1);
     final runnerPos = Offset(
@@ -456,75 +411,45 @@ class _RoutePainter extends CustomPainter {
       px[currentIdx].dy + (px[nextIdx].dy - px[currentIdx].dy) * partial,
     );
 
-    // Pulse ring
     canvas.drawCircle(
       runnerPos,
       12 * pulseScale,
-      Paint()..color = primaryColor.withAlpha(50),
+      Paint()..color = primaryColor.withAlpha(55),
     );
-    // Dot outline
     canvas.drawCircle(
       runnerPos,
-      7,
-      Paint()..color = const Color(0xFF0D1F17),
+      6,
+      Paint()..color = EliteColors.backgroundPrimary,
     );
-    // Dot fill
     canvas.drawCircle(
       runnerPos,
-      5,
+      4.5,
       Paint()..color = primaryColor,
     );
-
-    // ── KM markers (dots every ~25% of route) ───────────────────────────────
-    final markerIndices = [
-      (px.length * 0.25).round(),
-      (px.length * 0.50).round(),
-      (px.length * 0.75).round(),
-    ];
-    for (final idx in markerIndices) {
-      if (idx >= px.length || progress < idx / totalSegments) continue;
-      canvas.drawCircle(
-        px[idx],
-        3.5,
-        Paint()..color = primaryColor.withAlpha(180),
-      );
-    }
   }
 
-  void _drawPin(Canvas canvas, Offset pos, Color color, String label, Size size) {
-    // Shadow
-    canvas.drawCircle(
-      pos.translate(0, 2),
-      14,
-      Paint()..color = Colors.black38,
-    );
-    // Circle
-    canvas.drawCircle(pos, 12, Paint()..color = color);
-    // Border
+  void _drawPin(Canvas canvas, Offset pos, Color color, String label) {
+    canvas.drawCircle(pos, 11, Paint()..color = color);
     canvas.drawCircle(
       pos,
-      12,
+      11,
       Paint()
         ..color = Colors.white
         ..strokeWidth = 2
         ..style = PaintingStyle.stroke,
     );
-    // Label
     final tp = TextPainter(
       text: TextSpan(
         text: label,
-        style: TextStyle(
+        style: const TextStyle(
           color: Colors.black87,
-          fontSize: label.length == 1 ? 11 : 9,
+          fontSize: 10,
           fontWeight: FontWeight.w900,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    tp.paint(
-      canvas,
-      pos - Offset(tp.width / 2, tp.height / 2),
-    );
+    tp.paint(canvas, pos - Offset(tp.width / 2, tp.height / 2));
   }
 
   @override
@@ -532,12 +457,8 @@ class _RoutePainter extends CustomPainter {
       old.progress != progress ||
       old.pulseScale != pulseScale ||
       old.points != points ||
-      old.isDark != isDark;
+      old.primaryColor != primaryColor;
 }
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Helper widgets
-// ─────────────────────────────────────────────────────────────────────────────
 
 class _StatPill extends StatelessWidget {
   const _StatPill({

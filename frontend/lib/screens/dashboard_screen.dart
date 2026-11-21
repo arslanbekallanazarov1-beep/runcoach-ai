@@ -7,6 +7,7 @@ import '../services/workout_history_service.dart';
 import '../widgets/ai_coach_insights_card.dart';
 import '../widgets/app_surface_card.dart';
 import 'analyze_run_screen.dart';
+import 'maps_screen.dart';
 import 'weather_screen.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -199,7 +200,67 @@ class DashboardScreen extends StatelessWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 14),
+                      const SizedBox(height: 12),
+                      GestureDetector(
+                        key: const ValueKey('dashboard-kz-routes'),
+                        onTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => MapsScreen(
+                                workoutHistory: workoutHistory,
+                                onStartRun: onRecordRun,
+                              ),
+                            ),
+                          );
+                        },
+                        child: AppSurfaceCard(
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.map_rounded,
+                                size: 32,
+                                color: colorScheme.primary,
+                              ),
+                              const SizedBox(width: 14),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      isRu
+                                          ? 'Маршруты Казахстана'
+                                          : 'Kazakhstan Routes',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      isRu
+                                          ? 'Алматы · Астана · Шымкент'
+                                          : 'Almaty · Astana · Shymkent',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodySmall
+                                          ?.copyWith(
+                                            color: colorScheme.onSurfaceVariant,
+                                          ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Icon(
+                                Icons.arrow_forward_ios_rounded,
+                                size: 14,
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
                       const SizedBox(height: 16),
                       AppSurfaceCard(
                         child: Padding(
