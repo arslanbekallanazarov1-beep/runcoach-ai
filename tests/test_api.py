@@ -11,7 +11,7 @@ from runcoach_ai.main import get_session
 from runcoach_ai.auth_service import create_access_token
 from runcoach_ai.models import User
 from runcoach_ai.llm_quota import llm_quota
-from runcoach_ai.login_limiter import LoginRateLimiter, login_limiter
+from runcoach_ai.login_limiter import LoginRateLimiter, ip_rate_limiter, login_limiter
 
 
 class LoginRateLimiterTests(unittest.TestCase):
@@ -55,6 +55,7 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
 
         app.dependency_overrides[get_session] = override_session
         login_limiter.reset()
+        ip_rate_limiter.reset()
         llm_quota.reset()
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
@@ -784,6 +785,31 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(path=path):
                 res = await self.client.get(path)
                 self.assertEqual(res.status_code, 404)
+
+    async def test_register_is_rate_limited_per_ip(self) -> None:
+        for i in range(5):
+            res = await self.client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"new-runner-{i}@example.com",
+                    "password": "safe-password-123",
+                    "first_name": "Runner",
+                    "last_name": f"Num{i}",
+                },
+            )
+            self.assertEqual(res.status_code, 200)
+
+        sixth = await self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "new-runner-6@example.com",
+                "password": "safe-password-123",
+                "first_name": "Runner",
+                "last_name": "Blocked",
+            },
+        )
+        self.assertEqual(sixth.status_code, 429)
+        self.assertIn("Retry-After", sixth.headers)
 
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(

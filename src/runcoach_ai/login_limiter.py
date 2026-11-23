@@ -67,3 +67,46 @@ class LoginRateLimiter:
 
 
 login_limiter = LoginRateLimiter()
+
+
+class SlidingWindowRateLimiter:
+    """In-memory per-key sliding-window request limiter (no external deps)."""
+
+    def __init__(
+        self,
+        max_keys: int = 10_000,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        self.max_keys = max_keys
+        self._clock = clock
+        self._hits: dict[str, deque[float]] = {}
+
+    def check_and_record(
+        self,
+        key: str,
+        *,
+        max_requests: int,
+        window_seconds: float,
+    ) -> int | None:
+        now = self._clock()
+        hits = self._hits.get(key)
+        if hits is not None:
+            while hits and now - hits[0] >= window_seconds:
+                hits.popleft()
+            if not hits:
+                del self._hits[key]
+                hits = None
+        if hits is not None and len(hits) >= max_requests:
+            return max(1, int(window_seconds - (now - hits[0])) + 1)
+        if hits is None:
+            if len(self._hits) >= self.max_keys:
+                self._hits.pop(next(iter(self._hits)))
+            hits = self._hits.setdefault(key, deque())
+        hits.append(now)
+        return None
+
+    def reset(self) -> None:
+        self._hits.clear()
+
+
+ip_rate_limiter = SlidingWindowRateLimiter()
