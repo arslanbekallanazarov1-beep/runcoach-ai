@@ -537,7 +537,7 @@ def _log_debug_ip(request: Request, resolved_ip: str) -> None:
     _debug_ip_log_count += 1
     direct_ip = request.client.host if request.client else "unknown"
     xff = request.headers.get("x-forwarded-for")
-    logger.info(
+    logger.warning(
         "DEBUG_IP_LOG [%d/%d] direct=%s xff=%r resolved=%s",
         _debug_ip_log_count,
         _DEBUG_IP_LOG_MAX,

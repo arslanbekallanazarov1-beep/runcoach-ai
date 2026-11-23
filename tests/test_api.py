@@ -1245,7 +1245,7 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
 
         with patch.dict(os.environ, {"DEBUG_IP_LOG": "1", "ENV": "production"}, clear=False):
             main_module._debug_ip_log_count = 0
-            with self.assertLogs("runcoach_ai.main", level="INFO") as cm:
+            with self.assertLogs("runcoach_ai.main", level="WARNING") as cm:
                 res = await self.client.post(
                     "/api/v1/auth/login",
                     json=creds,
