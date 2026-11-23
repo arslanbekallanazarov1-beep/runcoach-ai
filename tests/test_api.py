@@ -779,6 +779,12 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(res.status_code, 200)
         self.assertEqual(len(res.json()["coach_feedback"]), MAX_FEEDBACK_CHARS)
 
+    async def test_docs_and_openapi_are_disabled_by_default_in_production(self) -> None:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            with self.subTest(path=path):
+                res = await self.client.get(path)
+                self.assertEqual(res.status_code, 404)
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",

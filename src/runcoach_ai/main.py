@@ -251,7 +251,15 @@ def _allowed_cors_origins() -> list[str]:
     ]
 
 
-app = FastAPI(title="RunCoach AI", lifespan=lifespan)
+_IS_PRODUCTION = os.getenv("ENV", "production").strip().lower() == "production"
+
+app = FastAPI(
+    title="RunCoach AI",
+    lifespan=lifespan,
+    docs_url=None if _IS_PRODUCTION else "/docs",
+    redoc_url=None if _IS_PRODUCTION else "/redoc",
+    openapi_url=None if _IS_PRODUCTION else "/openapi.json",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_cors_origins(),
