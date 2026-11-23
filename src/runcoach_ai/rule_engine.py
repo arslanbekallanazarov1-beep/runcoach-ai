@@ -8,11 +8,11 @@ from pydantic import BaseModel, Field
 class RunInput(BaseModel):
     """Validated metrics recorded for a completed run."""
 
-    distance_km: float = Field(gt=0)
-    time_seconds: int = Field(gt=0)
-    avg_hr: int = Field(gt=0)
+    distance_km: float = Field(ge=0.01, le=500, allow_inf_nan=False)
+    time_seconds: int = Field(gt=0, le=172800)
+    avg_hr: int = Field(ge=30, le=240)
     rpe: int = Field(ge=1, le=10)
-    sleep_hours: float | None = Field(default=None, ge=0, le=24)
+    sleep_hours: float | None = Field(default=None, ge=0, le=24, allow_inf_nan=False)
     resting_hr: int | None = Field(default=None, ge=30, le=240)
 
 

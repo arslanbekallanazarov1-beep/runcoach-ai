@@ -1,11 +1,13 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import ipaddress
+import logging
 import os
 import re
 from typing import AsyncIterator, Literal
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import httpx
@@ -38,12 +40,15 @@ from .llm_quota import (
     DAILY_WEATHER_LIMIT,
     llm_quota,
 )
-from .login_limiter import login_limiter
+from .login_limiter import ip_rate_limiter, login_limiter
 from .rule_engine import RunInput, analyze_run_metrics
 from .weather_service import fetch_weather
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
+logger = logging.getLogger(__name__)
+_DEBUG_IP_LOG_MAX = 20
+_debug_ip_log_count = 0
 
 
 class TrainingPlanRequest(BaseModel):
@@ -97,8 +102,8 @@ class LoginRequest(BaseModel):
 
 
 class WeatherRequest(BaseModel):
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     language: Literal["en", "ru"] = Field(
         default="en",
         validation_alias=AliasChoices("language", "lang"),
@@ -168,7 +173,7 @@ class ProfileUpdateRequest(BaseModel):
     last_name: str | None = Field(default=None, min_length=1, max_length=50)
     goal: str | None = Field(default=None, min_length=2, max_length=80)
     experience_level: Literal["beginner", "intermediate", "advanced"] | None = None
-    weekly_mileage_km: float | None = Field(default=None, ge=0, le=300)
+    weekly_mileage_km: float | None = Field(default=None, ge=0, le=300, allow_inf_nan=False)
     max_hr: int | None = Field(default=None, ge=120, le=240)
     age: int | None = Field(default=None, ge=10, le=120)
     available_training_days: list[
@@ -251,7 +256,15 @@ def _allowed_cors_origins() -> list[str]:
     ]
 
 
-app = FastAPI(title="RunCoach AI", lifespan=lifespan)
+_IS_PRODUCTION = os.getenv("ENV", "production").strip().lower() == "production"
+
+app = FastAPI(
+    title="RunCoach AI",
+    lifespan=lifespan,
+    docs_url=None if _IS_PRODUCTION else "/docs",
+    redoc_url=None if _IS_PRODUCTION else "/redoc",
+    openapi_url=None if _IS_PRODUCTION else "/openapi.json",
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_allowed_cors_origins(),
@@ -259,6 +272,76 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+_TRUSTED_PROXY_NETWORKS = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("100.64.0.0/10"),  # CGNAT / Render internal proxy range
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+)
+
+
+def _is_trusted_proxy(host: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(host.strip())
+    except ValueError:
+        return False
+    return any(addr in net for net in _TRUSTED_PROXY_NETWORKS)
+
+
+def _extract_client_ip(request: Request) -> str:
+    """Return real client IP behind Render proxy without trusting spoofed headers.
+
+    - Outside production (ENV != 'production'): always use request.client.host.
+    - In production: only inspect X-Forwarded-For when the direct peer is a
+      trusted private/loopback proxy, and pick the rightmost non-proxy IP
+      (walking right-to-left) so a client-prepended fake IP is ignored.
+    """
+    direct_ip = request.client.host if request.client else "unknown"
+    is_prod = os.getenv("ENV", "production").strip().lower() == "production"
+    if not is_prod or not _is_trusted_proxy(direct_ip):
+        return direct_ip
+
+    xff = request.headers.get("x-forwarded-for")
+    if not xff:
+        return direct_ip
+
+    for raw_hop in reversed(xff.split(",")):
+        hop = raw_hop.strip()
+        if not hop:
+            continue
+        try:
+            ipaddress.ip_address(hop)
+        except ValueError:
+            continue
+        if not _is_trusted_proxy(hop):
+            return hop
+    return direct_ip
+
+
+def _enforce_ip_rate_limit(
+    request: Request,
+    bucket: str,
+    *,
+    max_requests: int,
+    window_seconds: float,
+    detail: str = "Too many requests. Please try again later.",
+) -> None:
+    client_ip = _extract_client_ip(request)
+    retry_after = ip_rate_limiter.check_and_record(
+        f"{bucket}:{client_ip}",
+        max_requests=max_requests,
+        window_seconds=window_seconds,
+    )
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail=detail,
+            headers={"Retry-After": str(retry_after)},
+        )
 
 
 @app.get("/")
@@ -270,14 +353,22 @@ async def root() -> dict[str, str]:
 @app.post("/api/v1/runs")
 async def analyze_run(
     data: RunInput,
+    request: Request,
     lang: Literal["en", "ru"] = Query(default="en"),
     session: AsyncSession = Depends(get_session),
     user: User = Depends(get_current_user),
 ) -> dict[str, object]:
+    _enforce_ip_rate_limit(
+        request,
+        "analyze_run",
+        max_requests=30,
+        window_seconds=3600,
+        detail="run_analysis_rate_limit_exceeded",
+    )
     today_runs = await session.scalar(
         select(func.count(Run.id)).where(
             Run.user_id == user.id,
-            Run.date >= llm_quota.utc_day_start(),
+            Run.date >= llm_quota.rolling_24h_cutoff(),
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(
@@ -309,7 +400,7 @@ async def analyze_run(
     if runner_profile:
         run_data["runner_profile"] = runner_profile
     engine_metrics = engine_result.model_dump()
-    coach_feedback = await generate_coach_feedback(run_data, engine_metrics, lang)
+    coach_feedback = (await generate_coach_feedback(run_data, engine_metrics, lang))[:1000]
     localized_intensity, localized_recommendation = localize_analysis_labels(
         engine_result.intensity_zone,
         engine_result.base_recommendation,
@@ -358,14 +449,22 @@ async def analyze_run(
 @app.post("/generate-plan", response_model=TrainingPlan, include_in_schema=False)
 async def generate_plan_legacy(
     data: TrainingPlanRequest,
+    request: Request,
     lang: Literal["en", "ru"] | None = Query(default=None),
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(get_current_user),
 ) -> TrainingPlan:
+    _enforce_ip_rate_limit(
+        request,
+        "training_plan",
+        max_requests=10,
+        window_seconds=3600,
+        detail="plan_rate_limit_exceeded",
+    )
     today_plans = await session.scalar(
         select(func.count(TrainingPlanEntity.id)).where(
             TrainingPlanEntity.user_id == _current_user.id,
-            TrainingPlanEntity.created_at >= llm_quota.utc_day_start(),
+            TrainingPlanEntity.created_at >= llm_quota.rolling_24h_cutoff(),
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(
@@ -396,7 +495,18 @@ async def generate_plan_legacy(
 
 @app.post("/api/v1/auth/register")
 @app.post("/register")
-async def register(data: RegisterRequest, session: AsyncSession = Depends(get_session)) -> dict[str, object]:
+async def register(
+    data: RegisterRequest,
+    request: Request,
+    session: AsyncSession = Depends(get_session),
+) -> dict[str, object]:
+    _enforce_ip_rate_limit(
+        request,
+        "register",
+        max_requests=5,
+        window_seconds=3600,
+        detail="Too many registration attempts. Try again later.",
+    )
     existing_user = await session.scalar(select(User).where(User.email == data.email))
     if existing_user is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
@@ -419,12 +529,39 @@ async def register(data: RegisterRequest, session: AsyncSession = Depends(get_se
     return _authentication_response(user)
 
 
+def _log_debug_ip(request: Request, resolved_ip: str) -> None:
+    """Temporary diagnostic IP logging (DEBUG_IP_LOG=1, max 20 lines/process)."""
+    global _debug_ip_log_count
+    if os.getenv("DEBUG_IP_LOG") != "1" or _debug_ip_log_count >= _DEBUG_IP_LOG_MAX:
+        return
+    _debug_ip_log_count += 1
+    direct_ip = request.client.host if request.client else "unknown"
+    xff = request.headers.get("x-forwarded-for")
+    logger.warning(
+        "DEBUG_IP_LOG [%d/%d] direct=%s xff=%r resolved=%s",
+        _debug_ip_log_count,
+        _DEBUG_IP_LOG_MAX,
+        direct_ip,
+        xff,
+        resolved_ip,
+    )
+
+
 @app.post("/api/v1/auth/login")
 @app.post("/login")
 async def login(
     data: LoginRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, object]:
+    _log_debug_ip(request, _extract_client_ip(request))
+    _enforce_ip_rate_limit(
+        request,
+        "login",
+        max_requests=30,
+        window_seconds=15 * 60,
+        detail="Too many failed login attempts. Try again later.",
+    )
     # Keyed by normalized email only (IP-based limiting deferred until Render's
     # X-Forwarded-For chain is verified).
     limiter_key = data.email
@@ -498,6 +635,7 @@ async def delete_profile(
 @app.post("/api/v1/training-plan", response_model=StoredTrainingPlan)
 async def create_training_plan(
     data: CreateTrainingPlanRequest,
+    request: Request,
     session: AsyncSession = Depends(get_session),
     user: User = Depends(get_current_user),
 ) -> StoredTrainingPlan:
@@ -505,10 +643,17 @@ async def create_training_plan(
 
     Any existing active plan is replaced with the new one.
     """
+    _enforce_ip_rate_limit(
+        request,
+        "training_plan",
+        max_requests=10,
+        window_seconds=3600,
+        detail="plan_rate_limit_exceeded",
+    )
     today_plans = await session.scalar(
         select(func.count(TrainingPlanEntity.id)).where(
             TrainingPlanEntity.user_id == user.id,
-            TrainingPlanEntity.created_at >= llm_quota.utc_day_start(),
+            TrainingPlanEntity.created_at >= llm_quota.rolling_24h_cutoff(),
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(
@@ -801,8 +946,16 @@ def _training_days(value: str | None) -> list[str]:
 @app.post("/api/v1/weather")
 async def current_weather(
     data: WeatherRequest,
+    request: Request,
     _current_user: User = Depends(get_current_user),
 ) -> dict[str, object]:
+    _enforce_ip_rate_limit(
+        request,
+        "weather",
+        max_requests=30,
+        window_seconds=3600,
+        detail="weather_rate_limit_exceeded",
+    )
     retry_after = llm_quota.check_and_consume(
         str(_current_user.id), "weather", DAILY_WEATHER_LIMIT
     )

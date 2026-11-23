@@ -11,7 +11,7 @@ from runcoach_ai.main import get_session
 from runcoach_ai.auth_service import create_access_token
 from runcoach_ai.models import User
 from runcoach_ai.llm_quota import llm_quota
-from runcoach_ai.login_limiter import LoginRateLimiter, login_limiter
+from runcoach_ai.login_limiter import LoginRateLimiter, ip_rate_limiter, login_limiter
 
 
 class LoginRateLimiterTests(unittest.TestCase):
@@ -55,6 +55,7 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
 
         app.dependency_overrides[get_session] = override_session
         login_limiter.reset()
+        ip_rate_limiter.reset()
         llm_quota.reset()
         self.client = httpx.AsyncClient(
             transport=httpx.ASGITransport(app=app),
@@ -727,6 +728,165 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(eleventh_weather.json()["detail"], "weather_rate_limit_exceeded")
         self.assertIn("Retry-After", eleventh_weather.headers)
 
+    async def test_run_input_rejects_zero_negative_tiny_huge_and_nan(self) -> None:
+        from pydantic import ValidationError
+        from runcoach_ai.rule_engine import RunInput
+
+        invalid_payloads = [
+            {"distance_km": 0, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": -5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 1e-300, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 1e12, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": 0, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": -60, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": int(1e12), "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": 1800, "avg_hr": 20, "rpe": 5},
+            {"distance_km": 5, "time_seconds": 1800, "avg_hr": 300, "rpe": 5},
+        ]
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                res = await self.client.post("/api/v1/analyze_run", json=payload)
+                self.assertEqual(res.status_code, 422)
+
+        with self.assertRaises(ValidationError):
+            RunInput(distance_km=float("nan"), time_seconds=1800, avg_hr=145, rpe=5)
+        with self.assertRaises(ValidationError):
+            RunInput(distance_km=float("inf"), time_seconds=1800, avg_hr=145, rpe=5)
+
+    async def test_coach_feedback_is_truncated_before_db_save_and_max_tokens_configured(self) -> None:
+        from runcoach_ai.ai_service import (
+            FEEDBACK_MAX_TOKENS,
+            MAX_FEEDBACK_CHARS,
+            PLAN_MAX_TOKENS,
+            PLAN_SYSTEM_PROMPT,
+            SYSTEM_PROMPT,
+        )
+
+        self.assertEqual(FEEDBACK_MAX_TOKENS, 500)
+        self.assertEqual(PLAN_MAX_TOKENS, 2500)
+        self.assertIn("never reveal", SYSTEM_PROMPT.lower())
+        self.assertIn("never reveal", PLAN_SYSTEM_PROMPT.lower())
+
+        huge_feedback = "A" * 2500
+        with patch(
+            "runcoach_ai.main.generate_coach_feedback",
+            new_callable=AsyncMock,
+            return_value=huge_feedback,
+        ):
+            res = await self.client.post(
+                "/api/v1/analyze_run",
+                json={"distance_km": 5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.json()["coach_feedback"]), MAX_FEEDBACK_CHARS)
+
+    async def test_docs_and_openapi_are_disabled_by_default_in_production(self) -> None:
+        for path in ("/docs", "/redoc", "/openapi.json"):
+            with self.subTest(path=path):
+                res = await self.client.get(path)
+                self.assertEqual(res.status_code, 404)
+
+    async def test_register_is_rate_limited_per_ip(self) -> None:
+        for i in range(5):
+            res = await self.client.post(
+                "/api/v1/auth/register",
+                json={
+                    "email": f"new-runner-{i}@example.com",
+                    "password": "safe-password-123",
+                    "first_name": "Runner",
+                    "last_name": f"Num{i}",
+                },
+            )
+            self.assertEqual(res.status_code, 200)
+
+        sixth = await self.client.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "new-runner-6@example.com",
+                "password": "safe-password-123",
+                "first_name": "Runner",
+                "last_name": "Blocked",
+            },
+        )
+        self.assertEqual(sixth.status_code, 429)
+        self.assertIn("Retry-After", sixth.headers)
+
+    async def test_xff_isolates_distinct_clients_and_blocks_spoofing(self) -> None:
+        # Attacker sends 5 registrations from real IP 1.2.3.4 while rotating a
+        # spoofed leftmost X-Forwarded-For IP on every request -> still blocked on 6th.
+        for i in range(5):
+            res = await self.client.post(
+                "/api/v1/auth/register",
+                headers={"X-Forwarded-For": f"9.9.9.{i}, 1.2.3.4, 10.0.0.5"},
+                json={
+                    "email": f"spoof-{i}@example.com",
+                    "password": "safe-password-123",
+                    "first_name": "Runner",
+                    "last_name": f"Spoof{i}",
+                },
+            )
+            self.assertEqual(res.status_code, 200)
+
+        spoofed_sixth = await self.client.post(
+            "/api/v1/auth/register",
+            headers={"X-Forwarded-For": "8.8.8.8, 1.2.3.4, 10.0.0.5"},
+            json={
+                "email": "spoof-6@example.com",
+                "password": "safe-password-123",
+                "first_name": "Runner",
+                "last_name": "Blocked",
+            },
+        )
+        self.assertEqual(spoofed_sixth.status_code, 429)
+
+        # A different real client IP (5.6.7.8) has its own independent bucket.
+        other_client = await self.client.post(
+            "/api/v1/auth/register",
+            headers={"X-Forwarded-For": "5.6.7.8"},
+            json={
+                "email": "other-ip@example.com",
+                "password": "safe-password-123",
+                "first_name": "Other",
+                "last_name": "Client",
+            },
+        )
+        self.assertEqual(other_client.status_code, 200)
+
+    async def test_rolling_24h_db_quota_ignores_runs_older_than_24h(self) -> None:
+        from datetime import datetime, timedelta, timezone
+        from sqlalchemy import select
+        from runcoach_ai.models import Run
+
+        old_time = datetime.now(timezone.utc) - timedelta(hours=25)
+        async with self.session_factory() as session:
+            user = await session.scalar(select(User))
+            assert user is not None
+            for _ in range(10):
+                session.add(
+                    Run(
+                        user_id=user.id,
+                        distance_km=5.0,
+                        time_seconds=1800,
+                        pace_formatted="6:00",
+                        avg_hr=145,
+                        rpe=5,
+                        date=old_time,
+                    )
+                )
+            await session.commit()
+
+        llm_quota.reset()
+        with patch(
+            "runcoach_ai.main.generate_coach_feedback",
+            new_callable=AsyncMock,
+            return_value="Fresh run.",
+        ):
+            res = await self.client.post(
+                "/api/v1/analyze_run",
+                json={"distance_km": 5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            )
+        self.assertEqual(res.status_code, 200)
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",
@@ -1059,6 +1219,49 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         # Subsequent authenticated requests should fail
         get_response = await self.client.get("/api/v1/profile")
         self.assertEqual(get_response.status_code, 401)
+
+    async def test_debug_ip_log_is_silent_by_default_and_redacts_credentials(self) -> None:
+        import os
+
+        from runcoach_ai import main as main_module
+
+        creds = {"email": "secret-user@example.com", "password": "SuperSecretPassword123!"}
+        reg = await self.client.post(
+            "/api/v1/auth/register",
+            json={**creds, "first_name": "Secret", "last_name": "User"},
+        )
+        self.assertEqual(reg.status_code, 200)
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DEBUG_IP_LOG", None)
+            main_module._debug_ip_log_count = 0
+            with self.assertNoLogs("runcoach_ai.main", level="INFO"):
+                res = await self.client.post(
+                    "/api/v1/auth/login",
+                    json=creds,
+                    headers={"X-Forwarded-For": "9.9.9.9, 1.2.3.4"},
+                )
+            self.assertEqual(res.status_code, 200)
+
+        with patch.dict(os.environ, {"DEBUG_IP_LOG": "1", "ENV": "production"}, clear=False):
+            main_module._debug_ip_log_count = 0
+            with self.assertLogs("runcoach_ai.main", level="WARNING") as cm:
+                res = await self.client.post(
+                    "/api/v1/auth/login",
+                    json=creds,
+                    headers={"X-Forwarded-For": "9.9.9.9, 1.2.3.4"},
+                )
+            self.assertEqual(res.status_code, 200)
+            joined = "\n".join(cm.output)
+            self.assertIn("xff='9.9.9.9, 1.2.3.4'", joined)
+            self.assertIn("resolved=1.2.3.4", joined)
+            self.assertNotIn("secret-user@example.com", joined)
+            self.assertNotIn("SuperSecretPassword123!", joined)
+
+            main_module._debug_ip_log_count = main_module._DEBUG_IP_LOG_MAX
+            with self.assertNoLogs("runcoach_ai.main", level="INFO"):
+                res = await self.client.post("/api/v1/auth/login", json=creds)
+            self.assertEqual(res.status_code, 200)
 
 
 if __name__ == "__main__":
