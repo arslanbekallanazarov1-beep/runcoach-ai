@@ -727,6 +727,31 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(eleventh_weather.json()["detail"], "weather_rate_limit_exceeded")
         self.assertIn("Retry-After", eleventh_weather.headers)
 
+    async def test_run_input_rejects_zero_negative_tiny_huge_and_nan(self) -> None:
+        from pydantic import ValidationError
+        from runcoach_ai.rule_engine import RunInput
+
+        invalid_payloads = [
+            {"distance_km": 0, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": -5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 1e-300, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 1e12, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": 0, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": -60, "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": int(1e12), "avg_hr": 145, "rpe": 5},
+            {"distance_km": 5, "time_seconds": 1800, "avg_hr": 20, "rpe": 5},
+            {"distance_km": 5, "time_seconds": 1800, "avg_hr": 300, "rpe": 5},
+        ]
+        for payload in invalid_payloads:
+            with self.subTest(payload=payload):
+                res = await self.client.post("/api/v1/analyze_run", json=payload)
+                self.assertEqual(res.status_code, 422)
+
+        with self.assertRaises(ValidationError):
+            RunInput(distance_km=float("nan"), time_seconds=1800, avg_hr=145, rpe=5)
+        with self.assertRaises(ValidationError):
+            RunInput(distance_km=float("inf"), time_seconds=1800, avg_hr=145, rpe=5)
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",

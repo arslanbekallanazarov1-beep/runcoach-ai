@@ -97,8 +97,8 @@ class LoginRequest(BaseModel):
 
 
 class WeatherRequest(BaseModel):
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
+    latitude: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    longitude: float = Field(ge=-180, le=180, allow_inf_nan=False)
     language: Literal["en", "ru"] = Field(
         default="en",
         validation_alias=AliasChoices("language", "lang"),
@@ -168,7 +168,7 @@ class ProfileUpdateRequest(BaseModel):
     last_name: str | None = Field(default=None, min_length=1, max_length=50)
     goal: str | None = Field(default=None, min_length=2, max_length=80)
     experience_level: Literal["beginner", "intermediate", "advanced"] | None = None
-    weekly_mileage_km: float | None = Field(default=None, ge=0, le=300)
+    weekly_mileage_km: float | None = Field(default=None, ge=0, le=300, allow_inf_nan=False)
     max_hr: int | None = Field(default=None, ge=120, le=240)
     age: int | None = Field(default=None, ge=10, le=120)
     available_training_days: list[
