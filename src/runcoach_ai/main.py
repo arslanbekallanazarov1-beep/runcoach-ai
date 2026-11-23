@@ -309,7 +309,7 @@ async def analyze_run(
     if runner_profile:
         run_data["runner_profile"] = runner_profile
     engine_metrics = engine_result.model_dump()
-    coach_feedback = await generate_coach_feedback(run_data, engine_metrics, lang)
+    coach_feedback = (await generate_coach_feedback(run_data, engine_metrics, lang))[:1000]
     localized_intensity, localized_recommendation = localize_analysis_labels(
         engine_result.intensity_zone,
         engine_result.base_recommendation,

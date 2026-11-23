@@ -752,6 +752,33 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             RunInput(distance_km=float("inf"), time_seconds=1800, avg_hr=145, rpe=5)
 
+    async def test_coach_feedback_is_truncated_before_db_save_and_max_tokens_configured(self) -> None:
+        from runcoach_ai.ai_service import (
+            FEEDBACK_MAX_TOKENS,
+            MAX_FEEDBACK_CHARS,
+            PLAN_MAX_TOKENS,
+            PLAN_SYSTEM_PROMPT,
+            SYSTEM_PROMPT,
+        )
+
+        self.assertEqual(FEEDBACK_MAX_TOKENS, 500)
+        self.assertEqual(PLAN_MAX_TOKENS, 2500)
+        self.assertIn("never reveal", SYSTEM_PROMPT.lower())
+        self.assertIn("never reveal", PLAN_SYSTEM_PROMPT.lower())
+
+        huge_feedback = "A" * 2500
+        with patch(
+            "runcoach_ai.main.generate_coach_feedback",
+            new_callable=AsyncMock,
+            return_value=huge_feedback,
+        ):
+            res = await self.client.post(
+                "/api/v1/analyze_run",
+                json={"distance_km": 5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            )
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(len(res.json()["coach_feedback"]), MAX_FEEDBACK_CHARS)
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",
