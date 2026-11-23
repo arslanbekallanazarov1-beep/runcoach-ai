@@ -1220,6 +1220,49 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         get_response = await self.client.get("/api/v1/profile")
         self.assertEqual(get_response.status_code, 401)
 
+    async def test_debug_ip_log_is_silent_by_default_and_redacts_credentials(self) -> None:
+        import os
+
+        from runcoach_ai import main as main_module
+
+        creds = {"email": "secret-user@example.com", "password": "SuperSecretPassword123!"}
+        reg = await self.client.post(
+            "/api/v1/auth/register",
+            json={**creds, "first_name": "Secret", "last_name": "User"},
+        )
+        self.assertEqual(reg.status_code, 200)
+
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("DEBUG_IP_LOG", None)
+            main_module._debug_ip_log_count = 0
+            with self.assertNoLogs("runcoach_ai.main", level="INFO"):
+                res = await self.client.post(
+                    "/api/v1/auth/login",
+                    json=creds,
+                    headers={"X-Forwarded-For": "9.9.9.9, 1.2.3.4"},
+                )
+            self.assertEqual(res.status_code, 200)
+
+        with patch.dict(os.environ, {"DEBUG_IP_LOG": "1", "ENV": "production"}, clear=False):
+            main_module._debug_ip_log_count = 0
+            with self.assertLogs("runcoach_ai.main", level="INFO") as cm:
+                res = await self.client.post(
+                    "/api/v1/auth/login",
+                    json=creds,
+                    headers={"X-Forwarded-For": "9.9.9.9, 1.2.3.4"},
+                )
+            self.assertEqual(res.status_code, 200)
+            joined = "\n".join(cm.output)
+            self.assertIn("xff='9.9.9.9, 1.2.3.4'", joined)
+            self.assertIn("resolved=1.2.3.4", joined)
+            self.assertNotIn("secret-user@example.com", joined)
+            self.assertNotIn("SuperSecretPassword123!", joined)
+
+            main_module._debug_ip_log_count = main_module._DEBUG_IP_LOG_MAX
+            with self.assertNoLogs("runcoach_ai.main", level="INFO"):
+                res = await self.client.post("/api/v1/auth/login", json=creds)
+            self.assertEqual(res.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()
