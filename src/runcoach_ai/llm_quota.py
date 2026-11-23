@@ -26,6 +26,9 @@ class DailyLLMQuota:
         now = self._clock()
         return now.replace(hour=0, minute=0, second=0, microsecond=0)
 
+    def rolling_24h_cutoff(self) -> datetime:
+        return self._clock() - timedelta(hours=24)
+
     def seconds_until_reset(self) -> int:
         now = self._clock()
         next_day = self.utc_day_start() + timedelta(days=1)

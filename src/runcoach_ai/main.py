@@ -364,7 +364,7 @@ async def analyze_run(
     today_runs = await session.scalar(
         select(func.count(Run.id)).where(
             Run.user_id == user.id,
-            Run.date >= llm_quota.utc_day_start(),
+            Run.date >= llm_quota.rolling_24h_cutoff(),
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(
@@ -460,7 +460,7 @@ async def generate_plan_legacy(
     today_plans = await session.scalar(
         select(func.count(TrainingPlanEntity.id)).where(
             TrainingPlanEntity.user_id == _current_user.id,
-            TrainingPlanEntity.created_at >= llm_quota.utc_day_start(),
+            TrainingPlanEntity.created_at >= llm_quota.rolling_24h_cutoff(),
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(
@@ -630,7 +630,7 @@ async def create_training_plan(
     today_plans = await session.scalar(
         select(func.count(TrainingPlanEntity.id)).where(
             TrainingPlanEntity.user_id == user.id,
-            TrainingPlanEntity.created_at >= llm_quota.utc_day_start(),
+            TrainingPlanEntity.created_at >= llm_quota.rolling_24h_cutoff(),
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(

@@ -852,6 +852,41 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(other_client.status_code, 200)
 
+    async def test_rolling_24h_db_quota_ignores_runs_older_than_24h(self) -> None:
+        from datetime import datetime, timedelta, timezone
+        from sqlalchemy import select
+        from runcoach_ai.models import Run
+
+        old_time = datetime.now(timezone.utc) - timedelta(hours=25)
+        async with self.session_factory() as session:
+            user = await session.scalar(select(User))
+            assert user is not None
+            for _ in range(10):
+                session.add(
+                    Run(
+                        user_id=user.id,
+                        distance_km=5.0,
+                        time_seconds=1800,
+                        pace_formatted="6:00",
+                        avg_hr=145,
+                        rpe=5,
+                        date=old_time,
+                    )
+                )
+            await session.commit()
+
+        llm_quota.reset()
+        with patch(
+            "runcoach_ai.main.generate_coach_feedback",
+            new_callable=AsyncMock,
+            return_value="Fresh run.",
+        ):
+            res = await self.client.post(
+                "/api/v1/analyze_run",
+                json={"distance_km": 5, "time_seconds": 1800, "avg_hr": 145, "rpe": 5},
+            )
+        self.assertEqual(res.status_code, 200)
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",
