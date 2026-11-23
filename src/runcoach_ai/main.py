@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+import ipaddress
 import os
 import re
 from typing import AsyncIterator, Literal
@@ -269,6 +270,54 @@ app.add_middleware(
 )
 
 
+_TRUSTED_PROXY_NETWORKS = (
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("100.64.0.0/10"),  # CGNAT / Render internal proxy range
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+)
+
+
+def _is_trusted_proxy(host: str) -> bool:
+    try:
+        addr = ipaddress.ip_address(host.strip())
+    except ValueError:
+        return False
+    return any(addr in net for net in _TRUSTED_PROXY_NETWORKS)
+
+
+def _extract_client_ip(request: Request) -> str:
+    """Return real client IP behind Render proxy without trusting spoofed headers.
+
+    - Outside production (ENV != 'production'): always use request.client.host.
+    - In production: only inspect X-Forwarded-For when the direct peer is a
+      trusted private/loopback proxy, and pick the rightmost non-proxy IP
+      (walking right-to-left) so a client-prepended fake IP is ignored.
+    """
+    direct_ip = request.client.host if request.client else "unknown"
+    is_prod = os.getenv("ENV", "production").strip().lower() == "production"
+    if not is_prod or not _is_trusted_proxy(direct_ip):
+        return direct_ip
+
+    xff = request.headers.get("x-forwarded-for")
+    if not xff:
+        return direct_ip
+
+    for raw_hop in reversed(xff.split(",")):
+        hop = raw_hop.strip()
+        if not hop:
+            continue
+        try:
+            ipaddress.ip_address(hop)
+        except ValueError:
+            continue
+        if not _is_trusted_proxy(hop):
+            return hop
+    return direct_ip
+
+
 def _enforce_ip_rate_limit(
     request: Request,
     bucket: str,
@@ -277,7 +326,7 @@ def _enforce_ip_rate_limit(
     window_seconds: float,
     detail: str = "Too many requests. Please try again later.",
 ) -> None:
-    client_ip = request.client.host if request.client else "unknown"
+    client_ip = _extract_client_ip(request)
     retry_after = ip_rate_limiter.check_and_record(
         f"{bucket}:{client_ip}",
         max_requests=max_requests,

@@ -811,6 +811,47 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sixth.status_code, 429)
         self.assertIn("Retry-After", sixth.headers)
 
+    async def test_xff_isolates_distinct_clients_and_blocks_spoofing(self) -> None:
+        # Attacker sends 5 registrations from real IP 1.2.3.4 while rotating a
+        # spoofed leftmost X-Forwarded-For IP on every request -> still blocked on 6th.
+        for i in range(5):
+            res = await self.client.post(
+                "/api/v1/auth/register",
+                headers={"X-Forwarded-For": f"9.9.9.{i}, 1.2.3.4, 10.0.0.5"},
+                json={
+                    "email": f"spoof-{i}@example.com",
+                    "password": "safe-password-123",
+                    "first_name": "Runner",
+                    "last_name": f"Spoof{i}",
+                },
+            )
+            self.assertEqual(res.status_code, 200)
+
+        spoofed_sixth = await self.client.post(
+            "/api/v1/auth/register",
+            headers={"X-Forwarded-For": "8.8.8.8, 1.2.3.4, 10.0.0.5"},
+            json={
+                "email": "spoof-6@example.com",
+                "password": "safe-password-123",
+                "first_name": "Runner",
+                "last_name": "Blocked",
+            },
+        )
+        self.assertEqual(spoofed_sixth.status_code, 429)
+
+        # A different real client IP (5.6.7.8) has its own independent bucket.
+        other_client = await self.client.post(
+            "/api/v1/auth/register",
+            headers={"X-Forwarded-For": "5.6.7.8"},
+            json={
+                "email": "other-ip@example.com",
+                "password": "safe-password-123",
+                "first_name": "Other",
+                "last_name": "Client",
+            },
+        )
+        self.assertEqual(other_client.status_code, 200)
+
     async def test_run_deletion_is_scoped_to_the_authenticated_user(self) -> None:
         with patch(
             "runcoach_ai.main.generate_coach_feedback",
