@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: runcoach_db
       POSTGRES_USER: runcoach
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-runcoach_dev_password}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
@@ -18,9 +18,9 @@ services:
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: "postgresql+asyncpg://runcoach:${POSTGRES_PASSWORD:-runcoach_dev_password}@db:5432/runcoach_db"
+      DATABASE_URL: "postgresql+asyncpg://runcoach:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/runcoach_db"
       LLM_PROVIDER: mock
-      SECRET_KEY: ${SECRET_KEY:-local-compose-only-not-for-production}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
     depends_on:
       db:
         condition: service_healthy
