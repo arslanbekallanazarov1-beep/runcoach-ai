@@ -82,26 +82,28 @@ class _MapsScreenState extends State<MapsScreen> {
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // ── Megacity selector (Almaty / Astana / Shymkent) ───────────────
-          Padding(
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isCompactHeight = constraints.maxHeight < 540;
+
+          final citySelector = Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
             child: Row(
               children: KzCity.values.map((city) {
                 final selected = _selectedCity == city;
                 return Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
                     child: ChoiceChip(
                       key: ValueKey('city-chip-${city.name}'),
-                      label: SizedBox(
-                        width: double.infinity,
-                        child: Text(
-                          city.localizedName(isRu),
-                          textAlign: TextAlign.center,
-                          overflow: TextOverflow.ellipsis,
-                        ),
+                      showCheckmark: false,
+                      visualDensity: VisualDensity.compact,
+                      labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                      label: Text(
+                        city.localizedName(isRu),
+                        maxLines: 1,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
                       ),
                       selected: selected,
                       onSelected: (_) => _selectCity(city),
@@ -110,10 +112,9 @@ class _MapsScreenState extends State<MapsScreen> {
                 );
               }).toList(growable: false),
             ),
-          ),
+          );
 
-          // ── Route selector tabs ──────────────────────────────────────────
-          Padding(
+          final routeTabs = Padding(
             padding: const EdgeInsets.fromLTRB(12, 2, 12, 0),
             child: Row(
               children: List.generate(routes.length, (i) {
@@ -152,71 +153,67 @@ class _MapsScreenState extends State<MapsScreen> {
                 );
               }),
             ),
-          ),
+          );
 
-          // ── Real interactive OpenStreetMap with streets & labels ─────────
-          Expanded(
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(20),
-                child: FlutterMap(
-                  mapController: _mapController,
-                  options: MapOptions(
-                    initialCenter: route.center,
-                    initialZoom: 14.2,
-                    minZoom: 11,
-                    maxZoom: 18,
+          final mapView = Padding(
+            padding: const EdgeInsets.all(12),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: FlutterMap(
+                mapController: _mapController,
+                options: MapOptions(
+                  initialCenter: route.center,
+                  initialZoom: 14.2,
+                  minZoom: 11,
+                  maxZoom: 18,
+                ),
+                children: [
+                  TileLayer(
+                    urlTemplate:
+                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                    userAgentPackageName: 'com.runcoach.ai',
+                    tileProvider: widget.tileProvider,
                   ),
-                  children: [
-                    TileLayer(
-                      urlTemplate:
-                          'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                      userAgentPackageName: 'com.runcoach.ai',
-                      tileProvider: widget.tileProvider,
-                    ),
-                    PolylineLayer(
-                      polylines: [
-                        Polyline(
-                          points: route.waypoints,
-                          strokeWidth: 5,
-                          color: route.color,
-                          borderStrokeWidth: 2,
-                          borderColor: Colors.black87,
+                  PolylineLayer(
+                    polylines: [
+                      Polyline(
+                        points: route.waypoints,
+                        strokeWidth: 5,
+                        color: route.color,
+                        borderStrokeWidth: 2,
+                        borderColor: Colors.black87,
+                      ),
+                    ],
+                  ),
+                  MarkerLayer(
+                    markers: [
+                      Marker(
+                        point: route.start,
+                        width: 32,
+                        height: 32,
+                        child: const _MapPin(
+                          color: EliteColors.statusSuccess,
+                          label: 'S',
                         ),
-                      ],
-                    ),
-                    MarkerLayer(
-                      markers: [
+                      ),
+                      if (route.finish != route.start)
                         Marker(
-                          point: route.start,
+                          point: route.finish,
                           width: 32,
                           height: 32,
                           child: const _MapPin(
-                            color: EliteColors.statusSuccess,
-                            label: 'S',
+                            color: EliteColors.stravaOrange,
+                            label: 'F',
                           ),
                         ),
-                        if (route.finish != route.start)
-                          Marker(
-                            point: route.finish,
-                            width: 32,
-                            height: 32,
-                            child: const _MapPin(
-                              color: EliteColors.stravaOrange,
-                              label: 'F',
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ),
+          );
 
-          // ── Bottom route details + elevation profile ─────────────────────
-          Padding(
+          final bottomCard = Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
             child: AppSurfaceCard(
               child: Column(
@@ -269,27 +266,32 @@ class _MapsScreenState extends State<MapsScreen> {
                     ],
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: [
-                      _StatPill(
-                        icon: Icons.straighten_rounded,
-                        label:
-                            '${route.distanceKm.toStringAsFixed(1)} ${strings.kilometersShort}',
-                        color: EliteColors.stravaOrange,
-                      ),
-                      _StatPill(
-                        icon: Icons.landscape_rounded,
-                        label: '+${route.elevationGainMeters} m',
-                        color: EliteColors.statusWarning,
-                      ),
-                      _StatPill(
-                        icon: Icons.timer_outlined,
-                        label:
-                            '~${route.estimatedMinutes} ${isRu ? 'мин' : 'min'}',
-                        color: EliteColors.statusInfo,
-                      ),
-                    ],
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceAround,
+                      children: [
+                        _StatPill(
+                          icon: Icons.straighten_rounded,
+                          label:
+                              '${route.distanceKm.toStringAsFixed(1)} ${strings.kilometersShort}',
+                          color: EliteColors.stravaOrange,
+                        ),
+                        _StatPill(
+                          icon: Icons.landscape_rounded,
+                          label: '+${route.elevationGainMeters} m',
+                          color: EliteColors.statusWarning,
+                        ),
+                        _StatPill(
+                          icon: Icons.timer_outlined,
+                          label:
+                              '~${route.estimatedMinutes} ${isRu ? 'мин' : 'min'}',
+                          color: EliteColors.statusInfo,
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 10),
                   ElevationProfileChart(route: route, height: 68),
@@ -313,8 +315,30 @@ class _MapsScreenState extends State<MapsScreen> {
                 ],
               ),
             ),
-          ),
-        ],
+          );
+
+          if (isCompactHeight) {
+            return SingleChildScrollView(
+              child: Column(
+                children: [
+                  citySelector,
+                  routeTabs,
+                  SizedBox(height: 220, child: mapView),
+                  bottomCard,
+                ],
+              ),
+            );
+          }
+
+          return Column(
+            children: [
+              citySelector,
+              routeTabs,
+              Expanded(child: mapView),
+              bottomCard,
+            ],
+          );
+        },
       ),
     );
   }

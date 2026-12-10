@@ -360,108 +360,104 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 24),
                   AppSurfaceCard(
-                    child: Padding(
-                      padding: const EdgeInsets.all(20),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.profile,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleLarge
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 16),
-                          _UserInfoSection(
-                            user: widget.user,
-                            workoutHistory: widget.workoutHistory,
-                          ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          strings.profile,
+                          style: Theme.of(context)
+                              .textTheme
+                              .titleLarge
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        const SizedBox(height: 16),
+                        _UserInfoSection(
+                          user: widget.user,
+                          workoutHistory: widget.workoutHistory,
+                        ),
+                        const SizedBox(height: 20),
+                        _HeartRateProfileSection(
+                          formKey: _formKey,
+                          firstNameController: _firstNameController,
+                          lastNameController: _lastNameController,
+                          emailController: _emailController,
+                          maxHrController: _maxHrController,
+                          ageController: _ageController,
+                          validateFirstName: _validateFirstName,
+                          validateLastName: _validateLastName,
+                          validateEmail: _validateEmail,
+                          validateMaxHr: _validateMaxHr,
+                          validateAge: _validateAge,
+                          isSaving: _isSaving,
+                          isLoadingZones: _isLoadingZones,
+                          zones: _zones,
+                          zonesLoadFailed: _zonesLoadFailed,
+                          maxHr: widget.user.maxHr,
+                          age: widget.user.age,
+                          onSave: _saveProfile,
+                        ),
+                        if (widget.gearTracker != null) ...[
                           const SizedBox(height: 20),
-                          _HeartRateProfileSection(
-                            formKey: _formKey,
-                            firstNameController: _firstNameController,
-                            lastNameController: _lastNameController,
-                            emailController: _emailController,
-                            maxHrController: _maxHrController,
-                            ageController: _ageController,
-                            validateFirstName: _validateFirstName,
-                            validateLastName: _validateLastName,
-                            validateEmail: _validateEmail,
-                            validateMaxHr: _validateMaxHr,
-                            validateAge: _validateAge,
-                            isSaving: _isSaving,
-                            isLoadingZones: _isLoadingZones,
-                            zones: _zones,
-                            zonesLoadFailed: _zonesLoadFailed,
-                            maxHr: widget.user.maxHr,
-                            age: widget.user.age,
-                            onSave: _saveProfile,
-                          ),
-                          if (widget.gearTracker != null) ...[
-                            const SizedBox(height: 20),
-                            _ProfileGearSection(gearTracker: widget.gearTracker!),
-                          ],
+                          _ProfileGearSection(gearTracker: widget.gearTracker!),
+                        ],
 
-                          const SizedBox(height: 20),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: _isLoggingOut ? null : _logout,
-                              icon: _isLoggingOut
-                                  ? SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: colorScheme.onPrimary,
-                                      ),
-                                    )
-                                  : const Icon(Icons.logout_rounded),
-                              label: Text(
-                                strings.authLogout,
+                        const SizedBox(height: 20),
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _isLoggingOut ? null : _logout,
+                            icon: _isLoggingOut
+                                ? SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colorScheme.onPrimary,
+                                    ),
+                                  )
+                                : const Icon(Icons.logout_rounded),
+                            label: Text(
+                              strings.authLogout,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            key: const ValueKey('delete-account-button'),
+                            onPressed: (_isLoggingOut || _isDeletingAccount)
+                                ? null
+                                : _confirmDeleteAccount,
+                            icon: _isDeletingAccount
+                                ? SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: colorScheme.error,
+                                    ),
+                                  )
+                                : Icon(Icons.delete_forever_rounded,
+                                    color: colorScheme.error),
+                            label: Text(
+                              strings.deleteAccount,
+                              style: TextStyle(color: colorScheme.error),
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: colorScheme.error.withValues(alpha: 0.5),
                               ),
                             ),
                           ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              key: const ValueKey('delete-account-button'),
-                              onPressed: (_isLoggingOut || _isDeletingAccount)
-                                  ? null
-                                  : _confirmDeleteAccount,
-                              icon: _isDeletingAccount
-                                  ? SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: colorScheme.error,
-                                      ),
-                                    )
-                                  : Icon(Icons.delete_forever_rounded,
-                                      color: colorScheme.error),
-                              label: Text(
-                                strings.deleteAccount,
-                                style: TextStyle(color: colorScheme.error),
-                              ),
-                                style: OutlinedButton.styleFrom(
-                                  side: BorderSide(
-                                    color: colorScheme.error.withValues(alpha: 0.5),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Center(
-                              child: TextButton(
-                                key: const ValueKey('profile-privacy-policy'),
-                                onPressed: () =>
-                                    showPrivacyPolicyDialog(context),
-                                child: Text(strings.privacyPolicy),
-                              ),
-                            ),
-                          ],
-                      ),
+                        ),
+                        const SizedBox(height: 8),
+                        Center(
+                          child: TextButton(
+                            key: const ValueKey('profile-privacy-policy'),
+                            onPressed: () => showPrivacyPolicyDialog(context),
+                            child: Text(strings.privacyPolicy),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ]),
@@ -837,15 +833,25 @@ class _ProfileGearSection extends StatelessWidget {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Icon(Icons.directions_run_rounded, size: 20, color: cs.primary),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    strings.yourGear,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.directions_run_rounded, size: 20, color: cs.primary),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        strings.yourGear,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                 ),
                 TextButton.icon(
                   onPressed: () => _showAddShoeDialog(context, strings),
@@ -988,19 +994,25 @@ class _ShoeCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 4),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '${shoe.totalKilometers.toStringAsFixed(1)} / 700 km',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-              ),
-              if (needsReplacement)
+          SizedBox(
+            width: double.infinity,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
                 Text(
-                  strings.replaceShoeAlert,
-                  style: const TextStyle(fontSize: 11, color: Colors.red, fontWeight: FontWeight.w600),
+                  '${shoe.totalKilometers.toStringAsFixed(1)} / 700 km',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
                 ),
-            ],
+                if (needsReplacement)
+                  Text(
+                    strings.replaceShoeAlert,
+                    style: const TextStyle(fontSize: 11, color: Colors.red, fontWeight: FontWeight.w600),
+                  ),
+              ],
+            ),
           ),
         ],
       ),

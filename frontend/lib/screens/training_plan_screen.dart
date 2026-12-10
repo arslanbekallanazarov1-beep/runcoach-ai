@@ -224,6 +224,7 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
                           const SizedBox(height: 14),
                           DropdownButtonFormField<String>(
                             initialValue: _fitnessLevel,
+                            isExpanded: true,
                             decoration: InputDecoration(
                               labelText: strings.fitnessLevel,
                               prefixIcon:
@@ -232,15 +233,24 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
                             items: [
                               DropdownMenuItem(
                                 value: 'beginner',
-                                child: Text(strings.beginner),
+                                child: Text(
+                                  strings.beginner,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                               DropdownMenuItem(
                                 value: 'intermediate',
-                                child: Text(strings.intermediate),
+                                child: Text(
+                                  strings.intermediate,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                               DropdownMenuItem(
                                 value: 'advanced',
-                                child: Text(strings.advanced),
+                                child: Text(
+                                  strings.advanced,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             ],
                             onChanged: _isLoading
