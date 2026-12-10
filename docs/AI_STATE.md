@@ -4,22 +4,20 @@
 
 ## Метрики
 
-| Проверка | 2026-11-20 baseline (2a19cfc) | 2026-11-20 текущее |
+| Проверка | 2026-11-20 baseline (2a19cfc) | 2026-12-10 текущее |
 |---|---|---|
-| Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 55 OK (+1 на суточные лимиты LLM 3/10/10) |
+| Backend `PYTHONPATH=src python -m unittest discover -s tests` | ✅ 48 OK | ✅ 66 OK (+5 нагрузочных/конкурентных тестов, удалён временный DEBUG_IP_LOG) |
 | `flutter analyze` | ⚠️ 1 warning (unused import) | ✅ No issues found |
-| `flutter test` | ❌ 53 passed, 2 failed | ✅ 66 passed (+1 на wake-up hint и Privacy Policy dialog) |
+| `flutter test` | ❌ 53 passed, 2 failed | ✅ 78 passed (+12 мультидевайсных тестов 320×568..430×932, 640×360 landscape, 1.25x font RU/EN) |
 | Python lint / types | не настроены | не настроены |
 
 ## Backlog
 
 ### HIGH
 - **H9. Неиспользуемый экран `screens/gear_tracker_screen.dart` (307 строк):** оставлен, т.к. покрыт `test/gear_tracker_test.dart`; остальные 6 мёртвых файлов удалены.
-- **H7. IP-лимит отложен: нужно проверить по документации Render, как формируется `X-Forwarded-For`; риск: блокировка входа чужому email.** Сейчас `/login` лимитируется только по email (10 неудач / 15 мин).
 - **H2b. JWT без отзыва, срок 30 дней.** `auth_service.py:38,72-117`. Логаут/смена пароля не инвалидирует токен.
-- **H3. Два конфиг-слоя, мёртвый код** (`settings.py`, `llm_client.py` не используются; `os.getenv` напрямую в `ai_service.py:114,121`, `auth_service.py:23`, `database.py:34`, `main.py:234`; `LLM_PROVIDER` в docker-compose никто не читает). Отложено по указанию Арсена.
-- **H5. Схема БД через ALTER TABLE на старте** (`src/runcoach_ai/database.py:44-141`); создание `training_plans` вложено под `if "runs" in tables` (82-83). Решение Арсена: Alembic — отдельной задачей позже.
-- **H6. `list_runs` пересчитывает метрики без `max_hr` пользователя** (`main.py` list_runs vs analyze_run).
+- **H3. Два конфиг-слоя, мёртвый код** (`settings.py`, `llm_client.py` не используются; `os.getenv` напрямую в `ai_service.py`, `auth_service.py`, `database.py`, `main.py`). Отложено по указанию Арсена.
+- **H5. Схема БД через ALTER TABLE на старте** (`src/runcoach_ai/database.py`); создание `training_plans` вложено под `if "runs" in tables`. Решение Арсена: Alembic — отдельной задачей позже.
 
 ### MEDIUM
 - **M1. `pyproject.toml` невалиден по смыслу:** `python = ">=3.11"` в dependencies, poetry-синтаксис в `[project.dependencies]`, устаревшие пакеты (`psycopg2-binary`, `python-jose`), расхождение с `requirements.txt`.
@@ -61,6 +59,8 @@
 - **Минималистичные зоны пульса только в Профиле** — `4ce027e`. Убран дубль блока «Зоны пульса» с `DashboardScreen`, `HeartRateZonesDisplay` в `ProfileScreen` сделан компактным в стиле `EliteColors`. Проверено: `flutter analyze` чисто, `flutter test` 65/65.
 - **Render Free wake-up hint + Privacy Policy в приложении** — `244e744`. На `AuthScreen` после 5с ожидания показывается подсказка пробуждения сервера + обработка 429; добавлен диалог Privacy Policy на `AuthScreen` и `ProfileScreen`. Проверено: `auth_screen_test` 2/2.
 - **Чистка мёртвого кода (H4, M8, часть H9)** — удалены 6 неиспользуемых файлов с 0 ссылками (`database.py`, `app_theme.dart`, `elite_metric_card.dart`, `challenges_screen.dart`, `local_challenge.dart`, `pacemaker_duel.dart`). Проверено: backend 55/55, `flutter analyze` чисто, `flutter test` 66/66.
+- **Оптимизация бэкенда под высокую нагрузку + H6 (`729133a`)** — вынесены 310k-итераций PBKDF2 (`hash_password_async` / `verify_password_async`) в `asyncio.to_thread` (логины не блокируют event loop), настроен пул соединений PostgreSQL (`pool_size=10`, `max_overflow=20`, `pool_recycle=300`, `pool_timeout=30`) и SQLite `WAL` + `busy_timeout=5000`, внедрён общий пул `httpx.AsyncClient` в `lifespan` для OpenRouter и Open-Meteo, сделана `O(1)` суточная очистка `DailyLLMQuota` с лимитом `max_keys=50_000`, ускорен `GET /api/v1/runs` с передачей `user.max_hr` для старых записей без `RunAnalysis` (закрыт `H6`). Добавлен `tests/test_load_concurrency.py` (5 тестов).
+- **Адаптивность UI под разные модели смартфонов + удаление `DEBUG_IP_LOG`** — добавлен `frontend/test/multi_device_responsive_test.dart` (6 профилей экранов: `320×568`, `360×640`, `360×640 @ 1.25x font`, `393×852`, `430×932`, `640×360` landscape × все вкладки и вторичные экраны). Пойманы и исправлены `RenderFlex overflow` в `HeartRateZonesDisplay`, `ProfileScreen` (двойной `Padding(all: 20)` внутри `AppSurfaceCard`, заголовок снаряжения и `_ShoeCard` при пробеге ≥ 700 км), `TrainingPlanScreen` и `AnalyzeRunScreen` (`isExpanded: true` в `DropdownButtonFormField`), а также `MapsScreen` (`ChoiceChip` без внутреннего чекмарка + `Wrap` для пиллов + `LayoutBuilder` со скроллом на низких/альбомных экранах). Удалён временный `DEBUG_IP_LOG` из `main.py`. Проверено: backend 66/66 OK, `flutter analyze` чисто, `flutter test` 78/78 OK.
 
 ## Blocked
 (пусто)

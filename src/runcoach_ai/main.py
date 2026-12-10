@@ -53,8 +53,6 @@ from .weather_service import (
 
 bearer_scheme = HTTPBearer(auto_error=False)
 logger = logging.getLogger(__name__)
-_DEBUG_IP_LOG_MAX = 20
-_debug_ip_log_count = 0
 
 
 class TrainingPlanRequest(BaseModel):
@@ -546,24 +544,6 @@ async def register(
     return _authentication_response(user)
 
 
-def _log_debug_ip(request: Request, resolved_ip: str) -> None:
-    """Temporary diagnostic IP logging (DEBUG_IP_LOG=1, max 20 lines/process)."""
-    global _debug_ip_log_count
-    if os.getenv("DEBUG_IP_LOG") != "1" or _debug_ip_log_count >= _DEBUG_IP_LOG_MAX:
-        return
-    _debug_ip_log_count += 1
-    direct_ip = request.client.host if request.client else "unknown"
-    xff = request.headers.get("x-forwarded-for")
-    logger.warning(
-        "DEBUG_IP_LOG [%d/%d] direct=%s xff=%r resolved=%s",
-        _debug_ip_log_count,
-        _DEBUG_IP_LOG_MAX,
-        direct_ip,
-        xff,
-        resolved_ip,
-    )
-
-
 @app.post("/api/v1/auth/login")
 @app.post("/login")
 async def login(
@@ -571,7 +551,6 @@ async def login(
     request: Request,
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, object]:
-    _log_debug_ip(request, _extract_client_ip(request))
     _enforce_ip_rate_limit(
         request,
         "login",
