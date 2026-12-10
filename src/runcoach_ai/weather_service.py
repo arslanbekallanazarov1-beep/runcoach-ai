@@ -5,6 +5,16 @@ from typing import Any, Literal
 import httpx
 
 
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+_shared_http_client: httpx.AsyncClient | None = None
+
+
+def set_shared_http_client(client: httpx.AsyncClient | None) -> None:
+    """Attach or clear a process-wide pooled AsyncClient managed by FastAPI lifespan."""
+    global _shared_http_client
+    _shared_http_client = client
+
+
 OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast"
 WEATHER_DESCRIPTIONS: dict[int, tuple[str, str]] = {
     0: ("Clear sky", "Ясно"),
@@ -48,8 +58,17 @@ async def fetch_weather(
         "forecast_days": 1,
         "timezone": "auto",
     }
-    async with httpx.AsyncClient(timeout=10) as client:
-        response = await client.get(OPEN_METEO_URL, params=params)
+    if (
+        _shared_http_client is not None
+        and not _shared_http_client.is_closed
+        and httpx.AsyncClient is _REAL_ASYNC_CLIENT
+    ):
+        response = await _shared_http_client.get(
+            OPEN_METEO_URL, params=params, timeout=10
+        )
+    else:
+        async with httpx.AsyncClient(timeout=10) as client:
+            response = await client.get(OPEN_METEO_URL, params=params)
     response.raise_for_status()
     data = response.json()
     current = data["current"]

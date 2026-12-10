@@ -23,13 +23,16 @@ from .ai_service import (
     generate_coach_feedback,
     generate_training_plan,
     localize_analysis_labels,
+    set_shared_http_client as set_ai_http_client,
 )
 from .auth_service import (
     create_access_token,
     decode_access_token,
     hash_password,
+    hash_password_async,
     validate_secret_key,
     verify_password,
+    verify_password_async,
 )
 from .database import Base, SessionLocal, add_missing_run_columns, engine
 from .models import Run, RunAnalysis, TrainingPlanEntity, TrainingPlanWorkout, User
@@ -42,7 +45,10 @@ from .llm_quota import (
 )
 from .login_limiter import ip_rate_limiter, login_limiter
 from .rule_engine import RunInput, analyze_run_metrics
-from .weather_service import fetch_weather
+from .weather_service import (
+    fetch_weather,
+    set_shared_http_client as set_weather_http_client,
+)
 
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -238,8 +244,18 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
         await connection.run_sync(add_missing_run_columns)
-    yield
-    await engine.dispose()
+    http_client = httpx.AsyncClient(
+        limits=httpx.Limits(max_connections=100, max_keepalive_connections=20),
+    )
+    set_ai_http_client(http_client)
+    set_weather_http_client(http_client)
+    try:
+        yield
+    finally:
+        set_ai_http_client(None)
+        set_weather_http_client(None)
+        await http_client.aclose()
+        await engine.dispose()
 
 
 def _allowed_cors_origins() -> list[str]:
@@ -510,9 +526,10 @@ async def register(
     existing_user = await session.scalar(select(User).where(User.email == data.email))
     if existing_user is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists.")
+    password_hash = await hash_password_async(data.password)
     user = User(
         email=data.email,
-        password_hash=hash_password(data.password),
+        password_hash=password_hash,
         first_name=data.first_name,
         last_name=data.last_name,
     )
@@ -573,12 +590,13 @@ async def login(
             headers={"Retry-After": str(retry_after)},
         )
     user = await session.scalar(select(User).where(User.email == data.email))
-    if (
-        user is None
-        or user.password_hash is None
-        or not user.is_active
-        or not verify_password(data.password, user.password_hash)
-    ):
+    is_valid = (
+        user is not None
+        and user.password_hash is not None
+        and user.is_active
+        and await verify_password_async(data.password, user.password_hash)
+    )
+    if not is_valid:
         login_limiter.record_failure(limiter_key)
         raise HTTPException(status_code=401, detail="Email or password is incorrect.")
     login_limiter.reset(limiter_key)
@@ -997,21 +1015,31 @@ async def list_runs(
     )
     records = (await session.execute(statement)).all()
     runs = []
+    user_max_hr = user.max_hr or 195
     for run, analysis in records:
-        metrics = analyze_run_metrics(
-            RunInput(
-                distance_km=run.distance_km,
-                time_seconds=run.time_seconds,
-                avg_hr=run.avg_hr,
-                rpe=run.rpe,
-                sleep_hours=run.sleep_hours,
-                resting_hr=run.resting_hr,
+        if analysis is not None and analysis.base_recommendation and run.pace_formatted:
+            pace = run.pace_formatted
+            intensity = analysis.intensity_zone
+            recommendation = analysis.base_recommendation
+        else:
+            metrics = analyze_run_metrics(
+                RunInput(
+                    distance_km=run.distance_km,
+                    time_seconds=run.time_seconds,
+                    avg_hr=run.avg_hr,
+                    rpe=run.rpe,
+                    sleep_hours=run.sleep_hours,
+                    resting_hr=run.resting_hr,
+                ),
+                max_hr=user_max_hr,
             )
-        )
-        intensity = analysis.intensity_zone if analysis else metrics.intensity_zone
-        recommendation = (
-            analysis.base_recommendation if analysis else metrics.base_recommendation
-        )
+            pace = run.pace_formatted or metrics.pace_formatted
+            intensity = analysis.intensity_zone if analysis else metrics.intensity_zone
+            recommendation = (
+                analysis.base_recommendation
+                if (analysis and analysis.base_recommendation)
+                else metrics.base_recommendation
+            )
         localized_intensity, localized_recommendation = localize_analysis_labels(
             intensity,
             recommendation,
@@ -1023,7 +1051,7 @@ async def list_runs(
                 "date": run.date.isoformat(),
                 "distance_km": run.distance_km,
                 "time_seconds": run.time_seconds,
-                "pace": run.pace_formatted or metrics.pace_formatted,
+                "pace": pace,
                 "avg_hr": run.avg_hr,
                 "rpe": run.rpe,
                 "sleep_hours": run.sleep_hours,

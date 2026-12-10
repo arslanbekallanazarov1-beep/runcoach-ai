@@ -10,6 +10,16 @@ import httpx
 from pydantic import BaseModel, Field, ValidationError
 
 
+_REAL_ASYNC_CLIENT = httpx.AsyncClient
+_shared_http_client: httpx.AsyncClient | None = None
+
+
+def set_shared_http_client(client: httpx.AsyncClient | None) -> None:
+    """Attach or clear a process-wide pooled AsyncClient managed by FastAPI lifespan."""
+    global _shared_http_client
+    _shared_http_client = client
+
+
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
 # Primary model + ordered fallback list tried when primary returns 404 or 429.
@@ -144,7 +154,11 @@ async def _openrouter_completion(
     }
 
     last_error: Exception | None = None
-    async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+
+    async def _send_with_client(
+        client: httpx.AsyncClient, *, per_request_timeout: bool
+    ) -> str:
+        nonlocal last_error
         for model in models_to_try:
             payload = {
                 "model": model,
@@ -152,52 +166,54 @@ async def _openrouter_completion(
                 "temperature": 0.4,
                 "max_tokens": max_tokens,
             }
-            try:
-                response = await client.post(
-                    OPENROUTER_URL, headers=headers, json=payload
+            post_kwargs: dict[str, Any] = {"headers": headers, "json": payload}
+            if per_request_timeout:
+                post_kwargs["timeout"] = timeout_seconds
+            response = await client.post(OPENROUTER_URL, **post_kwargs)
+            if response.status_code in _RETRIABLE_STATUS_CODES:
+                logger.warning(
+                    "OpenRouter returned %s for model '%s' (body: %.500s); "
+                    "trying next fallback model.",
+                    response.status_code,
+                    model,
+                    response.text,
                 )
-                if response.status_code in _RETRIABLE_STATUS_CODES:
-                    logger.warning(
-                        "OpenRouter returned %s for model '%s' (body: %.500s); "
-                        "trying next fallback model.",
-                        response.status_code,
-                        model,
-                        response.text,
-                    )
-                    last_error = httpx.HTTPStatusError(
-                        f"HTTP {response.status_code}",
-                        request=response.request,
-                        response=response,
-                    )
-                    continue
+                last_error = httpx.HTTPStatusError(
+                    f"HTTP {response.status_code}",
+                    request=response.request,
+                    response=response,
+                )
+                continue
 
-                if not response.is_success:
-                    logger.error(
-                        "OpenRouter returned unexpected status %s for model '%s' "
-                        "(body: %.500s)",
-                        response.status_code,
-                        model,
-                        response.text,
-                    )
-                    response.raise_for_status()
+            if not response.is_success:
+                logger.error(
+                    "OpenRouter returned unexpected status %s for model '%s' "
+                    "(body: %.500s)",
+                    response.status_code,
+                    model,
+                    response.text,
+                )
+                response.raise_for_status()
 
-                response_data = response.json()
-                content = response_data["choices"][0]["message"]["content"]
-                if not isinstance(content, str) or not content.strip():
-                    raise ValueError("OpenRouter response contained no content")
-                logger.debug("OpenRouter: used model '%s' successfully.", model)
-                return content.strip()
+            response_data = response.json()
+            content = response_data["choices"][0]["message"]["content"]
+            if not isinstance(content, str) or not content.strip():
+                raise ValueError("OpenRouter response contained no content")
+            logger.debug("OpenRouter: used model '%s' successfully.", model)
+            return content.strip()
 
-            except (httpx.TimeoutException, httpx.NetworkError):
-                raise
-            except httpx.HTTPStatusError:
-                raise
-            except (KeyError, IndexError, TypeError, ValueError):
-                raise
+        assert last_error is not None
+        raise last_error
 
-    # All models exhausted — re-raise the last retriable error.
-    assert last_error is not None
-    raise last_error
+    if (
+        _shared_http_client is not None
+        and not _shared_http_client.is_closed
+        and httpx.AsyncClient is _REAL_ASYNC_CLIENT
+    ):
+        return await _send_with_client(_shared_http_client, per_request_timeout=True)
+
+    async with httpx.AsyncClient(timeout=timeout_seconds) as client:
+        return await _send_with_client(client, per_request_timeout=False)
 
 
 class AIServiceUnavailable(Exception):

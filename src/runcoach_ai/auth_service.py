@@ -1,5 +1,6 @@
 """Password hashing and short-lived HS256 access tokens."""
 
+import asyncio
 import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
@@ -67,6 +68,16 @@ def verify_password(password: str, encoded: str) -> bool:
     except (ValueError, TypeError):
         return False
     return hmac.compare_digest(_encode(digest), expected)
+
+
+async def hash_password_async(password: str) -> str:
+    """Offload CPU-heavy PBKDF2 hashing to a worker thread so the event loop stays responsive."""
+    return await asyncio.to_thread(hash_password, password)
+
+
+async def verify_password_async(password: str, encoded: str) -> bool:
+    """Offload CPU-heavy PBKDF2 verification to a worker thread so the event loop stays responsive."""
+    return await asyncio.to_thread(verify_password, password, encoded)
 
 
 def create_access_token(user_id: str, email: str) -> str:
