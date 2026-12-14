@@ -30,23 +30,44 @@ def normalize_database_url(database_url: str) -> str:
         return default_url
 
 
-def enable_sqlite_foreign_keys(target_engine: AsyncEngine) -> None:
-    """Ensure SQLite enforces ON DELETE CASCADE on every connection."""
+def enable_sqlite_foreign_keys(target_engine: AsyncEngine, database_url: str = "") -> None:
+    """Ensure SQLite enforces ON DELETE CASCADE and handles concurrent access."""
+    is_memory = ":memory:" in database_url
+
     @event.listens_for(target_engine.sync_engine, "connect")
     def _set_sqlite_pragma(dbapi_connection, _connection_record) -> None:
         cursor = dbapi_connection.cursor()
         try:
             cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=5000")
+            if not is_memory:
+                cursor.execute("PRAGMA journal_mode=WAL")
+                cursor.execute("PRAGMA synchronous=NORMAL")
         finally:
             cursor.close()
+
+
+def build_engine_kwargs(database_url: str) -> dict[str, object]:
+    """Return SQLAlchemy engine options tuned for production concurrency."""
+    kwargs: dict[str, object] = {"pool_pre_ping": True}
+    if not database_url.startswith("sqlite"):
+        kwargs.update(
+            {
+                "pool_size": max(1, int(os.getenv("DB_POOL_SIZE", "10"))),
+                "max_overflow": max(0, int(os.getenv("DB_MAX_OVERFLOW", "20"))),
+                "pool_recycle": max(60, int(os.getenv("DB_POOL_RECYCLE", "300"))),
+                "pool_timeout": max(5, int(os.getenv("DB_POOL_TIMEOUT", "30"))),
+            }
+        )
+    return kwargs
 
 
 DATABASE_URL = normalize_database_url(
     os.getenv("DATABASE_URL") or "sqlite+aiosqlite:///./runcoach.db"
 )
-engine = create_async_engine(DATABASE_URL, pool_pre_ping=True)
+engine = create_async_engine(DATABASE_URL, **build_engine_kwargs(DATABASE_URL))
 if DATABASE_URL.startswith("sqlite"):
-    enable_sqlite_foreign_keys(engine)
+    enable_sqlite_foreign_keys(engine, DATABASE_URL)
 SessionLocal = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
 

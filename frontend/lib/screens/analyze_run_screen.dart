@@ -480,6 +480,7 @@ class _AnalyzeRunScreenState extends State<AnalyzeRunScreen> {
             const SizedBox(height: 14),
             DropdownButtonFormField<int>(
               initialValue: _rpe,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: strings.effort,
                 helperText: strings.effortHelper,
@@ -1043,6 +1044,7 @@ class _ShoeSelection extends StatelessWidget {
         }
         return DropdownButtonFormField<String>(
           initialValue: gearTracker.selectedShoeId ?? '',
+          isExpanded: true,
           decoration: InputDecoration(
             labelText: strings.selectShoes,
             helperText: shoes.isEmpty ? strings.addShoesToSelect : null,

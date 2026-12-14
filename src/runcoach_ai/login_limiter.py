@@ -100,10 +100,19 @@ class SlidingWindowRateLimiter:
             return max(1, int(window_seconds - (now - hits[0])) + 1)
         if hits is None:
             if len(self._hits) >= self.max_keys:
-                self._hits.pop(next(iter(self._hits)))
+                self._evict_expired(now, window_seconds)
             hits = self._hits.setdefault(key, deque())
         hits.append(now)
         return None
+
+    def _evict_expired(self, now: float, window_seconds: float) -> None:
+        for existing_key, q in list(self._hits.items()):
+            while q and now - q[0] >= window_seconds:
+                q.popleft()
+            if not q:
+                del self._hits[existing_key]
+        while len(self._hits) >= self.max_keys:
+            self._hits.pop(next(iter(self._hits)))
 
     def reset(self) -> None:
         self._hits.clear()

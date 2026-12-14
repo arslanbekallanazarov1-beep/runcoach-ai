@@ -17,10 +17,13 @@ DAILY_WEATHER_LIMIT = 10
 class DailyLLMQuota:
     def __init__(
         self,
+        max_keys: int = 50_000,
         clock: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ) -> None:
+        self.max_keys = max_keys
         self._clock = clock
         self._counts: dict[tuple[str, str, str], int] = {}
+        self._last_pruned_day: str | None = None
 
     def utc_day_start(self) -> datetime:
         now = self._clock()
@@ -39,9 +42,14 @@ class DailyLLMQuota:
 
     def _prune_old_days(self) -> None:
         today = self._clock().strftime("%Y-%m-%d")
+        if self._last_pruned_day == today and len(self._counts) < self.max_keys:
+            return
         for key in list(self._counts):
             if key[2] != today:
                 del self._counts[key]
+        while len(self._counts) >= self.max_keys:
+            self._counts.pop(next(iter(self._counts)))
+        self._last_pruned_day = today
 
     def check_and_consume(
         self,
@@ -61,6 +69,7 @@ class DailyLLMQuota:
 
     def reset(self) -> None:
         self._counts.clear()
+        self._last_pruned_day = None
 
 
 llm_quota = DailyLLMQuota()
