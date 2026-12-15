@@ -7,11 +7,30 @@ cannot bypass daily limits — without adding new database tables or migrations.
 """
 
 from datetime import datetime, timedelta, timezone
+import os
 from typing import Callable
 
 DAILY_PLAN_LIMIT = 3
 DAILY_ANALYZE_LIMIT = 10
 DAILY_WEATHER_LIMIT = 10
+DEV_FALLBACK_DAILY_LIMIT = 50
+
+
+def effective_daily_limit(env_var: str, default: int) -> int:
+    """Resolve daily LLM limit from env, relaxing only in local dev without an API key."""
+    raw = os.getenv(env_var)
+    if raw is not None and raw.strip():
+        try:
+            parsed = int(raw.strip())
+            if parsed > 0:
+                return parsed
+        except ValueError:
+            pass
+    is_prod = os.getenv("ENV", "production").strip().lower() == "production"
+    has_api_key = bool((os.getenv("OPENROUTER_API_KEY") or "").strip())
+    if not is_prod and not has_api_key:
+        return max(default, DEV_FALLBACK_DAILY_LIMIT)
+    return default
 
 
 class DailyLLMQuota:
@@ -66,6 +85,15 @@ class DailyLLMQuota:
             return self.seconds_until_reset()
         self._counts[key] = used + 1
         return None
+
+    def refund(self, user_id: str, bucket: str) -> None:
+        """Return one consumed slot when the upstream AI/weather call failed."""
+        key = self._today_key(user_id, bucket)
+        current = self._counts.get(key, 0)
+        if current > 1:
+            self._counts[key] = current - 1
+        elif current == 1:
+            del self._counts[key]
 
     def reset(self) -> None:
         self._counts.clear()

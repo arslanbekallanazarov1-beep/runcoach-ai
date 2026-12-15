@@ -1220,6 +1220,33 @@ class AnalyzeRunEndpointTests(unittest.IsolatedAsyncioTestCase):
         get_response = await self.client.get("/api/v1/profile")
         self.assertEqual(get_response.status_code, 401)
 
+    async def test_failed_ai_plan_refunds_quota_and_dev_limit_is_configurable(self) -> None:
+        import os
+
+        from runcoach_ai.ai_service import AIServiceUnavailable
+        from runcoach_ai.llm_quota import effective_daily_limit
+
+        with patch.dict(os.environ, {"ENV": "development"}, clear=True):
+            self.assertEqual(effective_daily_limit("DAILY_PLAN_LIMIT", 3), 50)
+        with patch.dict(os.environ, {"ENV": "production", "DAILY_PLAN_LIMIT": "5"}, clear=True):
+            self.assertEqual(effective_daily_limit("DAILY_PLAN_LIMIT", 3), 5)
+
+        # Failed 503 upstream call must refund the slot so 3 real plans still succeed.
+        with patch(
+            "runcoach_ai.main.generate_training_plan",
+            new_callable=AsyncMock,
+            side_effect=AIServiceUnavailable("provider down", code="plan_generation_unavailable"),
+        ):
+            failed = await self.client.post(
+                "/api/v1/training-plan",
+                json={"goal": "5K", "fitness_level": "beginner", "timeline_weeks": 4},
+            )
+        self.assertEqual(failed.status_code, 503)
+
+        for i in range(3):
+            res = await self._create_plan(self._plan(f"Recovered Plan {i}"))
+            self.assertEqual(res.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

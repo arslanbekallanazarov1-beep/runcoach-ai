@@ -41,6 +41,7 @@ from .llm_quota import (
     DAILY_ANALYZE_LIMIT,
     DAILY_PLAN_LIMIT,
     DAILY_WEATHER_LIMIT,
+    effective_daily_limit,
     llm_quota,
 )
 from .login_limiter import ip_rate_limiter, login_limiter
@@ -386,7 +387,10 @@ async def analyze_run(
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(
-        str(user.id), "analyze_run", DAILY_ANALYZE_LIMIT, db_count=int(today_runs)
+        str(user.id),
+        "analyze_run",
+        effective_daily_limit("DAILY_ANALYZE_LIMIT", DAILY_ANALYZE_LIMIT),
+        db_count=int(today_runs),
     )
     if retry_after is not None:
         raise HTTPException(
@@ -484,7 +488,7 @@ async def generate_plan_legacy(
     retry_after = llm_quota.check_and_consume(
         str(_current_user.id),
         "training_plan",
-        DAILY_PLAN_LIMIT,
+        effective_daily_limit("DAILY_PLAN_LIMIT", DAILY_PLAN_LIMIT),
         db_count=int(today_plans),
     )
     if retry_after is not None:
@@ -501,6 +505,7 @@ async def generate_plan_legacy(
             language=lang or data.language,
         )
     except AIServiceUnavailable as error:
+        llm_quota.refund(str(_current_user.id), "training_plan")
         raise HTTPException(
             status_code=503,
             detail=error.code,
@@ -654,7 +659,10 @@ async def create_training_plan(
         )
     ) or 0
     retry_after = llm_quota.check_and_consume(
-        str(user.id), "training_plan", DAILY_PLAN_LIMIT, db_count=int(today_plans)
+        str(user.id),
+        "training_plan",
+        effective_daily_limit("DAILY_PLAN_LIMIT", DAILY_PLAN_LIMIT),
+        db_count=int(today_plans),
     )
     if retry_after is not None:
         raise HTTPException(
@@ -670,6 +678,7 @@ async def create_training_plan(
             language=data.language,
         )
     except AIServiceUnavailable as error:
+        llm_quota.refund(str(user.id), "training_plan")
         raise HTTPException(
             status_code=503,
             detail=error.code,
@@ -954,7 +963,9 @@ async def current_weather(
         detail="weather_rate_limit_exceeded",
     )
     retry_after = llm_quota.check_and_consume(
-        str(_current_user.id), "weather", DAILY_WEATHER_LIMIT
+        str(_current_user.id),
+        "weather",
+        effective_daily_limit("DAILY_WEATHER_LIMIT", DAILY_WEATHER_LIMIT),
     )
     if retry_after is not None:
         raise HTTPException(
@@ -966,11 +977,13 @@ async def current_weather(
         weather = await fetch_weather(data.latitude, data.longitude, data.language)
         advice = await generate_clothing_advice(weather["current"], data.language)
     except httpx.HTTPError as error:
+        llm_quota.refund(str(_current_user.id), "weather")
         raise HTTPException(
             status_code=502,
             detail="The weather service is temporarily unavailable.",
         ) from error
     except (KeyError, IndexError, TypeError, ValueError) as error:
+        llm_quota.refund(str(_current_user.id), "weather")
         raise HTTPException(
             status_code=502,
             detail="The weather service returned invalid data.",
