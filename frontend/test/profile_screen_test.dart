@@ -93,6 +93,14 @@ void main() {
     expect(find.text('Z5 Maximum'), findsOneWidget);
     expect(find.text('Range 171-190 bpm'), findsOneWidget);
 
+    final emailEditable = tester.widget<EditableText>(
+      find.descendant(
+        of: find.byKey(const ValueKey('profile-email')),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(emailEditable.readOnly, isTrue);
+
     await tester.enterText(find.byKey(const ValueKey('profile-max-hr')), '190');
     await tester.enterText(find.byKey(const ValueKey('profile-age')), '36');
     await tester.tap(find.text('Save profile'));

@@ -234,13 +234,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (!_formKey.currentState!.validate()) return;
     final firstName = _firstNameController.text.trim();
     final lastName = _lastNameController.text.trim();
-    final email = _emailController.text.trim();
     final maxHrText = _maxHrController.text.trim();
     final ageText = _ageController.text.trim();
 
     final firstNameChanged = firstName != widget.user.firstName;
     final lastNameChanged = lastName != widget.user.lastName;
-    final emailChanged = email != widget.user.email;
 
     final maxHrVal = maxHrText.isEmpty ? null : int.tryParse(maxHrText);
     final ageVal = ageText.isEmpty ? null : int.tryParse(ageText);
@@ -248,7 +246,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final localUpdatedUser = widget.user.copyWith(
       firstName: firstName.isNotEmpty ? firstName : widget.user.firstName,
       lastName: lastName.isNotEmpty ? lastName : widget.user.lastName,
-      email: email.isNotEmpty ? email : widget.user.email,
       maxHr: maxHrVal,
       age: ageVal,
     );
@@ -258,7 +255,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final user = await widget.authService.updateProfile(
         firstName: firstNameChanged ? firstName : null,
         lastName: lastNameChanged ? lastName : null,
-        email: emailChanged ? email : null,
         maxHr: maxHrVal,
         clearMaxHr: maxHrText.isEmpty && widget.user.maxHr != null,
         age: ageVal,
@@ -542,10 +538,12 @@ class _HeartRateProfileSection extends StatelessWidget {
           TextFormField(
             key: const ValueKey('profile-email'),
             controller: emailController,
+            readOnly: true,
             keyboardType: TextInputType.emailAddress,
             decoration: InputDecoration(
               labelText: strings.email,
               prefixIcon: const Icon(Icons.email_outlined, size: 20),
+              suffixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
             ),
             validator: validateEmail,
           ),

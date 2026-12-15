@@ -18,7 +18,10 @@ abstract class AuthTokenStorage {
 /// against XSS or local profile access; see docs/AI_STATE.md.
 class SecureAuthTokenStorage implements AuthTokenStorage {
   SecureAuthTokenStorage({FlutterSecureStorage? storage})
-      : _storage = storage ?? const FlutterSecureStorage();
+      : _storage = storage ??
+            const FlutterSecureStorage(
+              aOptions: AndroidOptions(resetOnError: true),
+            );
 
   static const _key = 'runcoach.auth.token';
 
@@ -183,10 +186,7 @@ class AuthService {
           decoded['user'] is! Map<String, dynamic>) {
         throw const FormatException('Expected an account object.');
       }
-      var user = AuthUser.fromJson(decoded['user'] as Map<String, dynamic>);
-      if (email != null && email.trim().isNotEmpty) {
-        user = user.copyWith(email: email.trim());
-      }
+      final user = AuthUser.fromJson(decoded['user'] as Map<String, dynamic>);
       await _saveSession(user, _accessToken ?? '');
       _user = user;
       return user;
