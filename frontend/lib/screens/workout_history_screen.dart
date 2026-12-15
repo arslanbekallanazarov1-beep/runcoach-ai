@@ -56,28 +56,53 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
     super.dispose();
   }
 
+  int? _parseDurationSeconds(String raw) {
+    final parts = raw.trim().split(':');
+    if (parts.length == 2) {
+      final minutes = int.tryParse(parts[0]);
+      final seconds = int.tryParse(parts[1]);
+      if (minutes == null ||
+          seconds == null ||
+          minutes < 0 ||
+          seconds < 0 ||
+          seconds >= 60) {
+        return null;
+      }
+      final total = minutes * 60 + seconds;
+      return total > 0 ? total : null;
+    }
+    if (parts.length == 3) {
+      final hours = int.tryParse(parts[0]);
+      final minutes = int.tryParse(parts[1]);
+      final seconds = int.tryParse(parts[2]);
+      if (hours == null ||
+          minutes == null ||
+          seconds == null ||
+          hours < 0 ||
+          minutes < 0 ||
+          minutes >= 60 ||
+          seconds < 0 ||
+          seconds >= 60) {
+        return null;
+      }
+      final total = hours * 3600 + minutes * 60 + seconds;
+      return total > 0 ? total : null;
+    }
+    return null;
+  }
+
   Future<void> _addWorkout() async {
     final distance =
         double.tryParse(_distanceController.text.replaceAll(',', '.'));
-    final timeParts = _timeController.text.split(':');
-    int timeSeconds = 0;
-    if (timeParts.length == 2) {
-      final minutes = int.tryParse(timeParts[0]) ?? 0;
-      final seconds = int.tryParse(timeParts[1]) ?? 0;
-      timeSeconds = minutes * 60 + seconds;
-    }
+    final timeSeconds = _parseDurationSeconds(_timeController.text);
     final elevation =
         double.tryParse(_elevationController.text.replaceAll(',', '.')) ?? 0.0;
-    final hr = int.tryParse(_hrController.text);
+    final hr = int.tryParse(_hrController.text.trim());
 
-    final seconds = timeParts.length == 2 ? int.tryParse(timeParts[1]) : null;
     if (distance == null ||
         !distance.isFinite ||
         distance <= 0 ||
-        seconds == null ||
-        seconds < 0 ||
-        seconds >= 60 ||
-        timeSeconds <= 0) {
+        timeSeconds == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(AppStrings.of(context).invalidRunDetails)),
       );
@@ -113,47 +138,51 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
   }
 
   void showAddWorkoutDialog() {
+    final strings = AppStrings.of(context);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(AppStrings.of(context).addWorkout),
+        title: Text(strings.addWorkout),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextFormField(
                 controller: _distanceController,
-                keyboardType: TextInputType.number,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(
-                  labelText: AppStrings.of(context).distance,
-                  hintText: 'e.g. 5.5',
+                  labelText: strings.distance,
+                  suffixText: strings.kilometersShort,
+                  hintText: strings.runDistanceHint,
                 ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _timeController,
-                keyboardType: TextInputType.number,
+                keyboardType: TextInputType.datetime,
                 decoration: InputDecoration(
-                  labelText: AppStrings.of(context).duration,
-                  hintText: 'MM:SS (e.g. 30:00)',
+                  labelText: strings.duration,
+                  hintText: strings.runDurationHint,
                 ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _elevationController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Набор высоты / Elevation (m)',
-                  hintText: 'e.g. 120',
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: strings.elevationLabel,
+                  hintText: '120',
                 ),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _hrController,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Средний пульс / Avg HR (bpm)',
-                  hintText: 'e.g. 148',
+                decoration: InputDecoration(
+                  labelText: strings.avgHrLabel,
+                  hintText: strings.runHeartRateHint,
                 ),
               ),
             ],
@@ -162,7 +191,7 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
         actions: [
           TextButton(
             onPressed: _isAdding ? null : () => Navigator.of(context).pop(),
-            child: Text(AppStrings.of(context).cancel),
+            child: Text(strings.cancel),
           ),
           FilledButton(
             onPressed: _isAdding ? null : _addWorkout,
@@ -171,7 +200,7 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
                     dimension: 18,
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
-                : Text(AppStrings.of(context).addWorkout),
+                : Text(strings.addWorkout),
           ),
         ],
       ),
@@ -190,7 +219,7 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 32),
               sliver: SliverList(
                 delegate: SliverChildListDelegate([
-                  const _WorkoutHistoryHeader(),
+                  _WorkoutHistoryHeader(onAdd: showAddWorkoutDialog),
                   const SizedBox(height: 24),
                   if (_service.isLoaded && _service.loadError != null) ...[
                     _ErrorBanner(message: _service.loadError!),
@@ -270,21 +299,32 @@ class WorkoutHistoryScreenState extends State<WorkoutHistoryScreen> {
 }
 
 class _WorkoutHistoryHeader extends StatelessWidget {
-  const _WorkoutHistoryHeader();
+  const _WorkoutHistoryHeader({required this.onAdd});
+
+  final VoidCallback onAdd;
 
   @override
   Widget build(BuildContext context) {
     final strings = AppStrings.of(context);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
       children: [
-        Text(
-          strings.recentRuns,
-          style: Theme.of(context)
-              .textTheme
-              .headlineSmall
-              ?.copyWith(fontWeight: FontWeight.w800),
+        Expanded(
+          child: Text(
+            strings.recentRuns,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context)
+                .textTheme
+                .headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filledTonal(
+          key: const ValueKey('history-add-workout-button'),
+          tooltip: strings.addWorkout,
+          onPressed: onAdd,
+          icon: const Icon(Icons.add_rounded),
         ),
       ],
     );

@@ -163,6 +163,7 @@ class _RunCoachAppState extends State<RunCoachApp> {
                   : AuthScreen(
                       service: _authService,
                       onAuthenticated: _setUser,
+                      onLocaleChanged: _setLocale,
                     )
               : _RunCoachHome(
                   service: widget.service,

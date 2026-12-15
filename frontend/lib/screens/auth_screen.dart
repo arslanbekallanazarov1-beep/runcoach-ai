@@ -12,11 +12,13 @@ class AuthScreen extends StatefulWidget {
   const AuthScreen({
     required this.service,
     required this.onAuthenticated,
+    this.onLocaleChanged,
     super.key,
   });
 
   final AuthService service;
   final ValueChanged<AuthUser> onAuthenticated;
+  final ValueChanged<Locale>? onLocaleChanged;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -29,6 +31,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _firstNameController = TextEditingController();
   final _lastNameController = TextEditingController();
   bool _isRegistering = false;
+  bool _obscurePassword = true;
   bool _isLoading = false;
   bool _isServerWakingUp = false;
   Timer? _wakeHintTimer;
@@ -107,6 +110,28 @@ class _AuthScreenState extends State<AuthScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (widget.onLocaleChanged != null) ...[
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: SegmentedButton<String>(
+                        key: const ValueKey('auth-locale-toggle'),
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(value: 'en', label: Text('EN')),
+                          ButtonSegment(value: 'ru', label: Text('RU')),
+                        ],
+                        selected: {
+                          Localizations.localeOf(context).languageCode == 'ru'
+                              ? 'ru'
+                              : 'en',
+                        },
+                        onSelectionChanged: (selection) {
+                          widget.onLocaleChanged!(Locale(selection.first));
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
                   const Icon(Icons.directions_run_rounded, size: 52),
                   const SizedBox(height: 10),
                   Text(
@@ -180,7 +205,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           const SizedBox(height: 12),
                           TextFormField(
                             controller: _passwordController,
-                            obscureText: true,
+                            obscureText: _obscurePassword,
                             autofillHints: [
                               _isRegistering
                                   ? AutofillHints.newPassword
@@ -190,6 +215,19 @@ class _AuthScreenState extends State<AuthScreen> {
                               labelText: strings.authPassword,
                               helperText:
                                   _isRegistering ? strings.authPasswordHint : null,
+                              suffixIcon: IconButton(
+                                key: const ValueKey('auth-password-visibility'),
+                                tooltip: strings.showHidePassword,
+                                onPressed: () => setState(
+                                  () => _obscurePassword = !_obscurePassword,
+                                ),
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                  size: 20,
+                                ),
+                              ),
                             ),
                             validator: (value) =>
                                 (value?.length ?? 0) <

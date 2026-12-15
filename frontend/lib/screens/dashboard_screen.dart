@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../l10n/app_strings.dart';
@@ -121,8 +123,8 @@ class DashboardScreen extends StatelessWidget {
                               height: 54,
                               child: OutlinedButton.icon(
                                 key: const ValueKey('dashboard-analyze-run'),
-                                onPressed: () {
-                                  Navigator.of(context).push(
+                                onPressed: () async {
+                                  await Navigator.of(context).push(
                                     MaterialPageRoute(
                                       builder: (_) => AnalyzeRunScreen(
                                         languageCode: languageCode,
@@ -130,6 +132,7 @@ class DashboardScreen extends StatelessWidget {
                                       ),
                                     ),
                                   );
+                                  unawaited(workoutHistory.load());
                                 },
                                 icon: const Icon(Icons.auto_awesome_rounded,
                                     size: 22),
@@ -263,60 +266,58 @@ class DashboardScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 16),
                       AppSurfaceCard(
-                        child: Padding(
-                          padding: const EdgeInsets.all(20),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(strings.overview,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .titleLarge
-                                      ?.copyWith(fontWeight: FontWeight.w700)),
-                              const SizedBox(height: 16),
-                              Row(
-                                children: [
-                                  Expanded(
-                                      child: _StatCard(
-                                          title: strings.thisWeek,
-                                          value: thisWeek,
-                                          subtitle: 'km',
-                                          icon: Icons.directions_run_rounded,
-                                          color: colorScheme.primary)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                      child: _StatCard(
-                                          title: strings.totalRuns,
-                                          value: totalRuns,
-                                          subtitle: strings.workouts,
-                                          icon: Icons.timeline_rounded,
-                                          color: EliteColors.stravaOrange)),
-                                ],
-                              ),
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                      child: _StatCard(
-                                          title: strings.avgPace,
-                                          value: avgPace,
-                                          subtitle: '/km',
-                                          icon: Icons.speed_rounded,
-                                          color: EliteColors.statusSuccess)),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                      child: _StatCard(
-                                          title: strings.totalDistance,
-                                          value: totalDistance,
-                                          subtitle: 'km',
-                                          icon: Icons.route_rounded,
-                                          color: EliteColors.statusInfo)),
-                                ],
-                              ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(strings.overview,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.w700)),
+                            const SizedBox(height: 16),
+                            Row(
+                              children: [
+                                Expanded(
+                                    child: _StatCard(
+                                        title: strings.thisWeek,
+                                        value: thisWeek,
+                                        subtitle: strings.kilometersShort,
+                                        icon: Icons.directions_run_rounded,
+                                        color: colorScheme.primary)),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                    child: _StatCard(
+                                        title: strings.totalRuns,
+                                        value: totalRuns,
+                                        subtitle: strings.workouts,
+                                        icon: Icons.timeline_rounded,
+                                        color: EliteColors.stravaOrange)),
                               ],
                             ),
-                          ),
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                Expanded(
+                                    child: _StatCard(
+                                        title: strings.avgPace,
+                                        value: avgPace,
+                                        subtitle:
+                                            '/${strings.kilometersShort}',
+                                        icon: Icons.speed_rounded,
+                                        color: EliteColors.statusSuccess)),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                    child: _StatCard(
+                                        title: strings.totalDistance,
+                                        value: totalDistance,
+                                        subtitle: strings.kilometersShort,
+                                        icon: Icons.route_rounded,
+                                        color: EliteColors.statusInfo)),
+                              ],
+                            ),
+                          ],
                         ),
+                      ),
                       const SizedBox(height: 14),
                       AppSurfaceCard(
                         child: Column(

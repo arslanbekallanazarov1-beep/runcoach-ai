@@ -485,6 +485,27 @@ class AppStrings {
   String get gpsNoMovement => isRussian
       ? 'GPS не зафиксировал дистанцию. Для беговой дорожки используйте режим «Вручную».'
       : 'No GPS distance recorded. For treadmill runs, switch to Manual mode.';
+  String get gpsSignalUnavailable => isRussian
+      ? 'Не удалось получить сигнал GPS. Выйдите на открытое место или перейдите на ручной ввод.'
+      : 'GPS signal is unavailable right now. Move outdoors or switch to Manual mode.';
+  String get gpsSearching =>
+      isRussian ? 'Поиск сигнала GPS…' : 'Searching for GPS signal…';
+  String get gpsSignalLocked =>
+      isRussian ? 'Сигнал GPS активен' : 'GPS signal active';
+  String get switchToManual =>
+      isRussian ? 'Перейти в ручной ввод' : 'Switch to Manual';
+  String get createNewPlan =>
+      isRussian ? 'Создать новый план' : 'Create new plan';
+  String get hidePlanForm => isRussian ? 'Скрыть форму' : 'Hide form';
+  String planProgress(int completed, int total) => isRussian
+      ? 'Выполнено $completed из $total тренировок'
+      : '$completed of $total workouts completed';
+  String get elevationLabel =>
+      isRussian ? 'Набор высоты (м)' : 'Elevation gain (m)';
+  String get avgHrLabel =>
+      isRussian ? 'Средний пульс (уд/мин)' : 'Average HR (bpm)';
+  String get showHidePassword =>
+      isRussian ? 'Показать или скрыть пароль' : 'Show or hide password';
   String get runDistanceHint => isRussian ? 'Например, 5,2' : 'e.g. 5.2';
   String get runDistanceHelper => isRussian ? 'В километрах (км)' : 'In kilometers (km)';
   String get runDurationHint =>

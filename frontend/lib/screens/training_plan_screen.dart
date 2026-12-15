@@ -29,6 +29,7 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
   late final TrainingPlanService _service;
   String _fitnessLevel = 'beginner';
   TrainingPlan? _plan;
+  bool _showGeneratorForm = false;
   bool _isLoading = false;
   bool _isLoadingSavedPlan = true;
   final Set<String> _updatingWorkoutIds = {};
@@ -64,7 +65,12 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
         timelineWeeks: int.parse(_weeksController.text.trim()),
         language: widget.languageCode,
       );
-      if (mounted) setState(() => _plan = plan);
+      if (mounted) {
+        setState(() {
+          _plan = plan;
+          _showGeneratorForm = false;
+        });
+      }
     } on TrainingPlanException catch (error) {
       if (mounted) {
         setState(() => _error = _errorMessage(error));
@@ -197,161 +203,246 @@ class _TrainingPlanScreenState extends State<TrainingPlanScreen> {
                     const LinearProgressIndicator(),
                     const SizedBox(height: 16),
                   ],
-                  AppSurfaceCard(
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.planIntro,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 20),
-                          TextFormField(
-                            controller: _goalController,
-                            textCapitalization: TextCapitalization.sentences,
-                            validator: (value) =>
-                                value == null || value.trim().length < 2
-                                    ? strings.enterGoal
-                                    : null,
-                            decoration: InputDecoration(
-                              labelText: strings.planGoal,
-                              hintText: strings.goalHint,
-                              prefixIcon: const Icon(Icons.flag_outlined),
-                            ),
-                          ),
-                          const SizedBox(height: 14),
-                          DropdownButtonFormField<String>(
-                            initialValue: _fitnessLevel,
-                            isExpanded: true,
-                            decoration: InputDecoration(
-                              labelText: strings.fitnessLevel,
-                              prefixIcon:
-                                  const Icon(Icons.directions_run_rounded),
-                            ),
-                            items: [
-                              DropdownMenuItem(
-                                value: 'beginner',
-                                child: Text(
-                                  strings.beginner,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              DropdownMenuItem(
-                                value: 'intermediate',
-                                child: Text(
-                                  strings.intermediate,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                              DropdownMenuItem(
-                                value: 'advanced',
-                                child: Text(
-                                  strings.advanced,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                            onChanged: _isLoading
-                                ? null
-                                : (value) {
-                                    if (value != null) {
-                                      setState(() => _fitnessLevel = value);
-                                    }
-                                  },
-                          ),
-                          const SizedBox(height: 14),
-                          TextFormField(
-                            controller: _weeksController,
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                            ],
-                            validator: (value) {
-                              final weeks = int.tryParse(value ?? '');
-                              return weeks == null || weeks < 1 || weeks > 52
-                                  ? strings.invalidWeeks
-                                  : null;
-                            },
-                            decoration: InputDecoration(
-                              labelText: strings.timeline,
-                              prefixIcon:
-                                  const Icon(Icons.calendar_month_rounded),
-                            ),
-                          ),
-                          const SizedBox(height: 20),
-                          SizedBox(
-                            width: double.infinity,
-                            child: FilledButton.icon(
-                              onPressed: _isLoading || _isLoadingSavedPlan
-                                  ? null
-                                  : _generatePlan,
-                              icon: _isLoading
-                                  ? SizedBox.square(
-                                      dimension: 18,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: colorScheme.onPrimary,
-                                      ),
-                                    )
-                                  : const Icon(Icons.auto_awesome_rounded),
-                              label: Text(
-                                _isLoading
-                                    ? strings.generatingPlan
-                                    : strings.generatePlan,
-                              ),
-                            ),
-                          ),
-                        ],
+                  if (_plan != null) ...[
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: OutlinedButton.icon(
+                        key: const ValueKey('toggle-plan-form'),
+                        onPressed: () => setState(
+                          () => _showGeneratorForm = !_showGeneratorForm,
+                        ),
+                        icon: Icon(
+                          _showGeneratorForm
+                              ? Icons.expand_less_rounded
+                              : Icons.auto_awesome_rounded,
+                          size: 18,
+                        ),
+                        label: Text(
+                          _showGeneratorForm
+                              ? strings.hidePlanForm
+                              : strings.createNewPlan,
+                        ),
                       ),
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                  ],
+                  if (_plan == null || _showGeneratorForm) ...[
+                    AppSurfaceCard(
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              strings.planIntro,
+                              style: Theme.of(context).textTheme.bodyMedium,
+                            ),
+                            const SizedBox(height: 20),
+                            TextFormField(
+                              controller: _goalController,
+                              textCapitalization: TextCapitalization.sentences,
+                              validator: (value) =>
+                                  value == null || value.trim().length < 2
+                                      ? strings.enterGoal
+                                      : null,
+                              decoration: InputDecoration(
+                                labelText: strings.planGoal,
+                                hintText: strings.goalHint,
+                                prefixIcon: const Icon(Icons.flag_outlined),
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            DropdownButtonFormField<String>(
+                              initialValue: _fitnessLevel,
+                              isExpanded: true,
+                              decoration: InputDecoration(
+                                labelText: strings.fitnessLevel,
+                                prefixIcon:
+                                    const Icon(Icons.directions_run_rounded),
+                              ),
+                              items: [
+                                DropdownMenuItem(
+                                  value: 'beginner',
+                                  child: Text(
+                                    strings.beginner,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'intermediate',
+                                  child: Text(
+                                    strings.intermediate,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                                DropdownMenuItem(
+                                  value: 'advanced',
+                                  child: Text(
+                                    strings.advanced,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                              onChanged: _isLoading
+                                  ? null
+                                  : (value) {
+                                      if (value != null) {
+                                        setState(() => _fitnessLevel = value);
+                                      }
+                                    },
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _weeksController,
+                              keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
+                              validator: (value) {
+                                final weeks = int.tryParse(value ?? '');
+                                return weeks == null || weeks < 1 || weeks > 52
+                                    ? strings.invalidWeeks
+                                    : null;
+                              },
+                              decoration: InputDecoration(
+                                labelText: strings.timeline,
+                                prefixIcon:
+                                    const Icon(Icons.calendar_month_rounded),
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+                            SizedBox(
+                              width: double.infinity,
+                              child: FilledButton.icon(
+                                onPressed: _isLoading || _isLoadingSavedPlan
+                                    ? null
+                                    : _generatePlan,
+                                icon: _isLoading
+                                    ? SizedBox.square(
+                                        dimension: 18,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: colorScheme.onPrimary,
+                                        ),
+                                      )
+                                    : const Icon(Icons.auto_awesome_rounded),
+                                label: Text(
+                                  _isLoading
+                                      ? strings.generatingPlan
+                                      : strings.generatePlan,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                   if (_error != null) ...[
                     const SizedBox(height: 16),
                     _PlanError(message: _error!),
                   ],
                   if (_plan case final plan?) ...[
-                    const SizedBox(height: 24),
-                    Text(
-                      plan.title,
-                      style: Theme.of(context)
-                          .textTheme
-                          .headlineSmall
-                          ?.copyWith(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 12),
-                    AppSurfaceCard(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            strings.planOverview,
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(fontWeight: FontWeight.w700),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(plan.overview),
-                          const SizedBox(height: 10),
-                          Text(
-                            strings.recoverySafety,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(color: colorScheme.onSurfaceVariant),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    ...plan.weeks.map(
-                      (week) => _PlanWeekCard(
-                        week: week,
-                        updatingWorkoutIds: _updatingWorkoutIds,
-                        onWorkoutChanged: _setWorkoutCompleted,
-                      ),
+                    Builder(
+                      builder: (context) {
+                        final allWorkouts = plan.weeks
+                            .expand((week) => week.workouts)
+                            .toList(growable: false);
+                        final completedCount =
+                            allWorkouts.where((w) => w.completed).length;
+                        final progress = allWorkouts.isEmpty
+                            ? 0.0
+                            : completedCount / allWorkouts.length;
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const SizedBox(height: 20),
+                            Text(
+                              plan.title,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .headlineSmall
+                                  ?.copyWith(fontWeight: FontWeight.w800),
+                            ),
+                            const SizedBox(height: 12),
+                            AppSurfaceCard(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    strings.planOverview,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(plan.overview),
+                                  if (allWorkouts.isNotEmpty) ...[
+                                    const SizedBox(height: 14),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Flexible(
+                                          child: Text(
+                                            strings.planProgress(
+                                              completedCount,
+                                              allWorkouts.length,
+                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                          ),
+                                        ),
+                                        Text(
+                                          '${(progress * 100).round()}%',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .labelMedium
+                                              ?.copyWith(
+                                                color: colorScheme.primary,
+                                                fontWeight: FontWeight.w700,
+                                              ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    ClipRRect(
+                                      borderRadius: BorderRadius.circular(6),
+                                      child: LinearProgressIndicator(
+                                        value: progress,
+                                        minHeight: 7,
+                                      ),
+                                    ),
+                                  ],
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    strings.recoverySafety,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                            color:
+                                                colorScheme.onSurfaceVariant),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            ...plan.weeks.map(
+                              (week) => _PlanWeekCard(
+                                week: week,
+                                updatingWorkoutIds: _updatingWorkoutIds,
+                                onWorkoutChanged: _setWorkoutCompleted,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     ),
                   ],
                 ]),

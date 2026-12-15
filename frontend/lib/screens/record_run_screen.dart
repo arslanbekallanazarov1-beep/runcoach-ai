@@ -42,6 +42,8 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
   RunRecordingState _recordingState = RunRecordingState.idle;
   int _elapsedSeconds = 0;
   double _gpsDistanceKm = 0.0;
+  bool _hasGpsFix = false;
+  int? _abandonedElapsedSeconds;
   Position? _lastPosition;
   Timer? _timer;
   StreamSubscription<Position>? _positionSub;
@@ -66,27 +68,65 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
     return (_elapsedSeconds / 60.0) / _gpsDistanceKm;
   }
 
+  void _switchToManualMode({int? prefillSeconds}) {
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_positionSub?.cancel());
+    _positionSub = null;
+    final secondsToFill = prefillSeconds ?? _abandonedElapsedSeconds;
+    if (secondsToFill != null &&
+        secondsToFill > 0 &&
+        _durationController.text.trim().isEmpty) {
+      _durationController.text = formatRunDuration(secondsToFill);
+    }
+    setState(() {
+      _manualMode = true;
+      _recordingState = RunRecordingState.idle;
+      _hasGpsFix = false;
+      _abandonedElapsedSeconds = null;
+      _error = null;
+    });
+  }
+
+  String _gpsErrorMessage(Object error, AppStrings strings) {
+    if (error is PermissionDeniedException) {
+      return strings.gpsPermissionDenied;
+    }
+    if (error is LocationServiceDisabledException) {
+      return strings.gpsLocationDisabled;
+    }
+    return strings.gpsSignalUnavailable;
+  }
+
   Future<void> _startGpsRun() async {
     final strings = AppStrings.of(context);
     setState(() {
       _error = null;
+      _abandonedElapsedSeconds = null;
       _savedDistanceKm = null;
       _savedTimeSeconds = null;
     });
 
     if (widget.locationStreamProvider == null) {
-      final enabled = await Geolocator.isLocationServiceEnabled();
-      if (!enabled) {
-        if (mounted) setState(() => _error = strings.gpsLocationDisabled);
-        return;
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        if (mounted) setState(() => _error = strings.gpsPermissionDenied);
+      try {
+        final enabled = await Geolocator.isLocationServiceEnabled();
+        if (!enabled) {
+          if (mounted) setState(() => _error = strings.gpsLocationDisabled);
+          return;
+        }
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission == LocationPermission.denied ||
+            permission == LocationPermission.deniedForever) {
+          if (mounted) setState(() => _error = strings.gpsPermissionDenied);
+          return;
+        }
+      } on Object catch (error) {
+        if (mounted) {
+          setState(() => _error = _gpsErrorMessage(error, strings));
+        }
         return;
       }
     }
@@ -99,6 +139,7 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
       _recordingState = RunRecordingState.running;
       _elapsedSeconds = 0;
       _gpsDistanceKm = 0.0;
+      _hasGpsFix = false;
       _lastPosition = null;
     });
 
@@ -106,18 +147,32 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
       if (mounted) setState(() => _elapsedSeconds++);
     });
 
-    final stream = widget.locationStreamProvider ??
-        Geolocator.getPositionStream(
-          locationSettings: const LocationSettings(
-            accuracy: LocationAccuracy.high,
-            distanceFilter: 5,
-          ),
-        );
+    final Stream<Position> stream;
+    try {
+      stream = widget.locationStreamProvider ??
+          Geolocator.getPositionStream(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 5,
+            ),
+          );
+    } on Object catch (error) {
+      _timer?.cancel();
+      _timer = null;
+      if (mounted) {
+        setState(() {
+          _recordingState = RunRecordingState.idle;
+          _error = _gpsErrorMessage(error, strings);
+        });
+      }
+      return;
+    }
 
     _positionSub = stream.listen(
       (position) {
         if (!mounted || _recordingState != RunRecordingState.running) return;
         final prev = _lastPosition;
+        var addedKm = 0.0;
         if (prev != null) {
           final meters = Geolocator.distanceBetween(
             prev.latitude,
@@ -127,13 +182,34 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
           );
           // Ignore GPS jitter (<2m) and impossible teleport spikes (>200m/sample).
           if (meters >= 2.0 && meters < 200.0) {
-            setState(() => _gpsDistanceKm += meters / 1000.0);
+            addedKm = meters / 1000.0;
           }
         }
         _lastPosition = position;
+        setState(() {
+          _hasGpsFix = true;
+          _error = null;
+          _gpsDistanceKm += addedKm;
+        });
       },
-      onError: (_) {
-        if (mounted) setState(() => _error = strings.gpsLocationDisabled);
+      onError: (Object error) {
+        if (!mounted) return;
+        final message = _gpsErrorMessage(error, strings);
+        // If GPS fails immediately before any movement is recorded, stop the
+        // session cleanly so the user does not hit a second "No GPS distance" error.
+        if (_gpsDistanceKm < 0.01 && _elapsedSeconds < 2) {
+          _timer?.cancel();
+          _timer = null;
+          unawaited(_positionSub?.cancel());
+          _positionSub = null;
+          setState(() {
+            _recordingState = RunRecordingState.idle;
+            _hasGpsFix = false;
+            _error = message;
+          });
+        } else {
+          setState(() => _error = message);
+        }
       },
     );
   }
@@ -166,11 +242,15 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
 
     setState(() {
       _recordingState = RunRecordingState.idle;
+      _hasGpsFix = false;
       _lastPosition = null;
     });
 
     if (distance < 0.01 || elapsed <= 0) {
-      setState(() => _error = strings.gpsNoMovement);
+      setState(() {
+        _abandonedElapsedSeconds = elapsed > 0 ? elapsed : null;
+        _error = strings.gpsNoMovement;
+      });
       return;
     }
 
@@ -333,9 +413,23 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
               const SizedBox(height: 16),
               AppSurfaceCard(
                 color: colorScheme.errorContainer,
-                child: Text(
-                  _error!,
-                  style: TextStyle(color: colorScheme.onErrorContainer),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _error!,
+                      style: TextStyle(color: colorScheme.onErrorContainer),
+                    ),
+                    if (!_manualMode) ...[
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        key: const ValueKey('gps-switch-to-manual-button'),
+                        onPressed: _switchToManualMode,
+                        icon: const Icon(Icons.edit_note_rounded, size: 18),
+                        label: Text(strings.switchToManual),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -366,6 +460,8 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
                         Navigator.of(context).push(
                           MaterialPageRoute(
                             builder: (_) => AnalyzeRunScreen(
+                              languageCode:
+                                  Localizations.localeOf(context).languageCode,
                               initialDistanceKm: _savedDistanceKm,
                               initialTimeSeconds: _savedTimeSeconds,
                               tokenProvider: widget.tokenProvider,
@@ -435,6 +531,35 @@ class _RecordRunScreenState extends State<RecordRunScreen> {
                         color: colorScheme.onSurfaceVariant,
                       ),
                 ),
+                if (isRunning || isPaused) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        _hasGpsFix
+                            ? Icons.gps_fixed_rounded
+                            : Icons.gps_not_fixed_rounded,
+                        size: 14,
+                        color: _hasGpsFix
+                            ? EliteColors.statusSuccess
+                            : EliteColors.statusWarning,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _hasGpsFix
+                            ? strings.gpsSignalLocked
+                            : strings.gpsSearching,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                              color: _hasGpsFix
+                                  ? EliteColors.statusSuccess
+                                  : EliteColors.statusWarning,
+                              fontWeight: FontWeight.w600,
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),

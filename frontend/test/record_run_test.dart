@@ -100,6 +100,52 @@ void main() {
     expect(service.workouts, isEmpty);
     expect(find.textContaining('No GPS distance recorded'), findsOneWidget);
 
+    // One-tap switch to Manual mode preserves elapsed workout time.
+    await tester.tap(find.byKey(const ValueKey('gps-switch-to-manual-button')));
+    await tester.pumpAndSettle();
+    final durationField = tester.widget<TextFormField>(
+      find.byKey(const ValueKey('record-duration-input')),
+    );
+    expect(durationField.controller?.text, isNotEmpty);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    service.dispose();
+  });
+
+  testWidgets('stops cleanly on immediate GPS stream error and offers manual mode',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 1000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final service = WorkoutHistoryService(storage: MemoryWorkoutStorage());
+    await service.load();
+    final controller = StreamController<Position>();
+    addTearDown(controller.close);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        supportedLocales: const [Locale('en'), Locale('ru')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: RecordRunScreen(
+          workoutHistory: service,
+          locationStreamProvider: controller.stream,
+        ),
+      ),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('gps-start-button')));
+    await tester.pump();
+    controller.addError(const LocationServiceDisabledException());
+    await tester.pumpAndSettle();
+
+    // Session stopped cleanly back to idle (Start Run shown, no Finish trap).
+    expect(find.byKey(const ValueKey('gps-start-button')), findsOneWidget);
+    expect(find.byKey(const ValueKey('gps-finish-button')), findsNothing);
+    expect(find.textContaining('Location services are disabled'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('gps-switch-to-manual-button')),
+      findsOneWidget,
+    );
+
     await tester.pumpWidget(const SizedBox.shrink());
     service.dispose();
   });
